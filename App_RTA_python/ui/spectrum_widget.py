@@ -17,11 +17,10 @@ class SpectrumWidget(QFrame):
         super().__init__(objectName="Card")
         self.processor = SpectrumProcessor()
 
-        # Dải dB mặc định tối ưu cho MAX9814 + ADC 12-bit
         self.min_db = -85.0
         self.max_db = -10.0
         self.preamp_db = 0.0
-        self.tilt_db_oct = 1.0  # Bù +1.0 dB/octave mặc định để cân bằng dải cao
+        self.tilt_db_oct = 1.0
         self.use_a_weight = False
         self.show_peak_hold = True
         self.use_dual_res = True
@@ -32,7 +31,6 @@ class SpectrumWidget(QFrame):
         self.peak_hold = np.full(N_LOG_BINS, self.min_db, dtype=np.float64)
         self.wf_buf = np.full((N_LOG_BINS, WATERFALL_ROWS), self.min_db, dtype=np.float32)
 
-        # Chỉ số phân vùng tần số cho hiệu ứng ánh sáng môi trường (Bass / Mid / High)
         self._bass_mask = LOG_FREQS <= 250.0
         self._mid_mask = (LOG_FREQS > 250.0) & (LOG_FREQS <= 2500.0)
         self._high_mask = LOG_FREQS > 2500.0
@@ -102,7 +100,6 @@ class SpectrumWidget(QFrame):
             for f in MAJOR_TICK_FREQS
         ]
 
-        # 1. Biểu đồ phổ RTA (Light Instrument Glass)
         self.spec_plot = pg.PlotWidget(background=PALETTE["well"])
         self._style_plot_axes(self.spec_plot, axis_font)
         self.spec_plot.setYRange(self.min_db, self.max_db, padding=0)
@@ -152,7 +149,6 @@ class SpectrumWidget(QFrame):
         self.spec_plot.scene().sigMouseMoved.connect(self._on_spec_mouse_moved)
         lay.addWidget(self.spec_plot, stretch=9)
 
-        # 2. Biểu đồ Waterfall (Daylight Acoustic LUT)
         self.wf_plot = pg.PlotWidget(background=PALETTE["well"])
         self._style_plot_axes(self.wf_plot, axis_font)
         self.wf_plot.setXRange(0, N_LOG_BINS - 1, padding=0)
@@ -285,7 +281,6 @@ class SpectrumWidget(QFrame):
         )
         self.peak_hold = np.maximum(self.peak_hold - 0.12, self.spec_smooth)
 
-        # Tính mức năng lượng 3 dải [0..1] cho hiệu ứng ánh sáng môi trường xung quanh
         span = max(self.max_db - self.min_db, 10.0)
         norm_spec = np.clip((self.spec_smooth - self.min_db) / span, 0.0, 1.0)
         bass_e = float(np.percentile(norm_spec[self._bass_mask], 88))

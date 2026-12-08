@@ -7,7 +7,6 @@ from config import WAVEFORM_BARS, PALETTE
 
 
 class WaveformWidget(QFrame):
-    """Bao sóng biên độ thu âm cuộn từ phải sang trái (Peak + RMS đối xứng)."""
     def __init__(self):
         super().__init__(objectName="Card")
         self.setFixedHeight(132)
@@ -41,7 +40,6 @@ class WaveformWidget(QFrame):
         self.plot.hideButtons()
         self.plot.plotItem.setContentsMargins(2, 2, 2, 2)
 
-        # Đường tham chiếu biên độ 50% và trục không trung tâm
         guide_pen = pg.mkPen((18, 33, 43, 28), width=1, style=Qt.PenStyle.DotLine)
         self.plot.addItem(pg.InfiniteLine(pos=0.5, angle=0, movable=False, pen=guide_pen))
         self.plot.addItem(pg.InfiniteLine(pos=-0.5, angle=0, movable=False, pen=guide_pen))

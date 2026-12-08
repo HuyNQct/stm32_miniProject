@@ -66,12 +66,10 @@ class SerialWorker(QThread):
         ac_clean, dc_est = self._hpf.process(raw_samples, fs)
         n = len(ac_clean)
 
-        # Biên độ tuyến tính AC chuẩn hóa về [0.0, 1.0] (MAX9814 max swing ~ 0.61 thang ADC)
         peak_lin = float(np.max(np.abs(ac_clean))) / 2048.0
         rms_lin = float(np.sqrt(np.mean(ac_clean ** 2))) / 2048.0
         rms_db = 20.0 * np.log10(max(rms_lin, 1e-6))
 
-        # Căn theo trần vật lý 0.62 của MAX9814, giảm nén gamma để không bị chạm nóc khi mở nhạc
         norm_peak = float(np.clip(max(0.0, peak_lin - 0.012) / 0.62, 0.0, 1.0) ** 0.85)
         norm_rms = float(np.clip(max(0.0, rms_lin - 0.008) / 0.58, 0.0, 1.0) ** 0.85)
 

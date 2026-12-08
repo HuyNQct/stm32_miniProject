@@ -21,7 +21,6 @@ class MainWindow(QMainWindow):
         self.resize(1400, 860)
         self.setMinimumSize(1060, 680)
         self.setStyleSheet(LIGHT_QSS)
-        # Chỉ bật antialias riêng cho đường phổ trong SpectrumWidget để tránh tốn CPU cho lưới & cột sóng trên màn Retina
         pg.setConfigOptions(antialias=False, useOpenGL=False)
 
         self.worker = SerialWorker()
@@ -36,7 +35,7 @@ class MainWindow(QMainWindow):
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._on_tick)
-        self.timer.start(33)  # ~30 FPS mượt mà, nhường tối đa GIL & CPU cho luồng thu Serial 921600 bps
+        self.timer.start(33)
 
     def _build_ui(self) -> None:
         self.ambient = AmbientCanvasWidget(self)
@@ -46,7 +45,6 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(12)
 
-        # Thanh tiêu đề thiết bị (Light Header Bar)
         top = QFrame(objectName="TopBar")
         top.setFixedHeight(48)
         top_lay = QHBoxLayout(top)
@@ -88,7 +86,6 @@ class MainWindow(QMainWindow):
         shortcut_side = QShortcut(QKeySequence("Ctrl+B"), self)
         shortcut_side.activated.connect(self._toggle_sidebar)
 
-        # Thân chính: Trái (Spectrum + Envelope Waveform) | Phải (Sidebar 3 Tab)
         body = QHBoxLayout()
         body.setSpacing(12)
 
@@ -190,7 +187,6 @@ class MainWindow(QMainWindow):
                 self._apply_state_pill("LIVE 8E1", PALETTE["ok"], PALETTE["ok_bg"], PALETTE["ok_bd"])
                 stream_active = True
 
-        # Cập nhật số liệu text ở 10 Hz (mỗi 3 nhịp) để tiết kiệm CPU cho layout chữ
         self._telemetry_div = (self._telemetry_div + 1) % 3
         if self._telemetry_div == 0:
             err_rate = self.sidebar.update_telemetry(snap)

@@ -5,8 +5,6 @@ from PyQt6.QtWidgets import QWidget
 
 
 class AmbientCanvasWidget(QWidget):
-    """Nền môi trường ánh sáng phản hồi âm thanh tối ưu hiệu năng cao (low-res glow cache + static dot-matrix)."""
-
     _GLOW_W = 192
     _GLOW_H = 120
 
@@ -51,7 +49,6 @@ class AmbientCanvasWidget(QWidget):
     def _compute_ambient_region(self):
         from PyQt6.QtGui import QRegion
         reg = QRegion(self.rect())
-        # Trừ phần lõi bên trong của các thẻ con (chừa 10px bo góc) để không bao giờ ép PlotWidget vẽ lại theo nền
         for child in self.children():
             if isinstance(child, QWidget) and child.isVisible():
                 r = child.geometry().adjusted(10, 10, -10, -10)
@@ -75,7 +72,6 @@ class AmbientCanvasWidget(QWidget):
         p = QPainter(pm)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
 
-        # Lưới chấm kiến trúc tĩnh (chỉ vẽ 1 lần khi resize, không chạy vòng lặp mỗi frame)
         step = 28
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(18, 33, 43, 24))
@@ -83,7 +79,6 @@ class AmbientCanvasWidget(QWidget):
             for y in range(14, h, step):
                 p.drawRect(x, y, 2, 2)
 
-        # Dấu định vị 4 góc
         p.setPen(QPen(QColor(10, 122, 143, 85), 1.2))
         m, arm = 7, 10
         p.drawLine(m, m, m + arm, m)
@@ -99,7 +94,6 @@ class AmbientCanvasWidget(QWidget):
         self._static_overlay = pm
 
     def _render_glow_buffer(self) -> None:
-        """Vẽ quầng ánh sáng môi trường lên bộ đệm nhỏ 192x120 (< 0.15 ms) rồi phóng mịn bằng phần cứng."""
         w = float(self._GLOW_W)
         h = float(self._GLOW_H)
 
@@ -119,7 +113,6 @@ class AmbientCanvasWidget(QWidget):
         hi = self._high if self._enabled else 0.05
 
         halos = (
-            # Góc trên-trái: Sky Cyan phản hồi dải Mid
             (
                 w * (0.14 + 0.08 * math.sin(t * 0.7)),
                 h * (0.12 + 0.06 * math.cos(t * 0.55)),
@@ -127,7 +120,6 @@ class AmbientCanvasWidget(QWidget):
                 QColor(56, 189, 248, int(56 + 68 * m + 28 * e)),
                 QColor(125, 211, 252, int(24 + 30 * m)),
             ),
-            # Góc dưới-trái: Acoustic Teal phản hồi dải Bass
             (
                 w * (0.24 + 0.08 * math.cos(t * 0.5)),
                 h * (0.88 + 0.05 * math.sin(t * 0.65)),
@@ -135,7 +127,6 @@ class AmbientCanvasWidget(QWidget):
                 QColor(20, 184, 166, int(48 + 70 * b + 22 * e)),
                 QColor(94, 234, 212, int(20 + 28 * b)),
             ),
-            # Góc trên-phải: Warm Solar Sand phản hồi năng lượng phòng
             (
                 w * (0.86 + 0.06 * math.cos(t * 0.6)),
                 h * (0.16 + 0.07 * math.sin(t * 0.45)),
@@ -143,7 +134,6 @@ class AmbientCanvasWidget(QWidget):
                 QColor(245, 158, 11, int(40 + 56 * e + 24 * b)),
                 QColor(253, 224, 71, int(16 + 22 * e)),
             ),
-            # Góc dưới-phải: Glacier Blue phản hồi dải Treble
             (
                 w * (0.82 + 0.06 * math.sin(t * 0.85)),
                 h * (0.84 + 0.06 * math.cos(t * 0.7)),
@@ -202,7 +192,6 @@ class AmbientCanvasWidget(QWidget):
                     next_rings.append((nr, nop, b_idx))
             self._rings = next_rings
 
-        # Vẽ nền ở ~15 FPS (mỗi 2 nhịp GUI 30Hz): chỉ cập nhật vùng lề/khe nền, không ép PlotWidget vẽ lại
         self._frame_div = (self._frame_div + 1) & 1
         if self._frame_div == 0:
             self._render_glow_buffer()

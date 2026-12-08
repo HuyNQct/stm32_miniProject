@@ -37,7 +37,6 @@ CRC32_TABLE = _build_stm32_crc32_table()
 
 
 def stm32_hw_crc32(data_784b: bytes) -> int:
-    """Tính CRC-32 chuẩn MPEG-2 khớp thanh ghi CRC->DR của STM32F103."""
     swapped = np.frombuffer(data_784b, dtype='<u4').byteswap().tobytes()
     crc = 0xFFFFFFFF
     table = CRC32_TABLE
@@ -47,7 +46,6 @@ def stm32_hw_crc32(data_784b: bytes) -> int:
 
 
 def unpack_12bit_samples(packed_bytes: bytes) -> np.ndarray:
-    """Giải nén 768 byte thành 512 mẫu ADC 12-bit."""
     raw = np.frombuffer(packed_bytes, dtype=np.uint8).reshape(-1, 3).astype(np.uint16)
     s0 = raw[:, 0] | ((raw[:, 1] & 0x0F) << 8)
     s1 = (raw[:, 1] >> 4) | (raw[:, 2] << 4)

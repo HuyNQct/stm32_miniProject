@@ -1,6 +1,5 @@
 import numpy as np
 
-# --- Giao thức STM32 (khớp rta_protocol.h) ---
 FRAME_SIZE          = 788
 SAMPLES_PER_FRAME   = 512
 SYNC_BYTES          = b'\xaa\x55'
@@ -8,12 +7,11 @@ SYNC_BYTES          = b'\xaa\x55'
 RTA_FLAG_STREAM_EN  = (1 << 0)
 RTA_FLAG_PARITY_ERR = (1 << 1)
 
-# --- Tham số DSP & Hiển thị ---
-WIN_SIZE            = 4096          # ~102.4 ms @ 40 kHz
-FFT_SIZE            = 8192          # Zero-padding 2x (sắc nét, nhẹ CPU)
-N_LOG_BINS          = 640           # Trục Log 20 Hz -> 20 kHz
+WIN_SIZE            = 4096
+FFT_SIZE            = 8192
+N_LOG_BINS          = 640
 WATERFALL_ROWS      = 200
-WAVEFORM_BARS       = 220           # Số cột sóng âm cuộn (~2.8s lịch sử @ 40kHz)
+WAVEFORM_BARS       = 220
 
 LOG_FREQS = np.geomspace(20.0, 20000.0, N_LOG_BINS)
 MAJOR_TICK_FREQS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
@@ -24,7 +22,6 @@ GRID_LINES_FREQS = [
     10000, 20000
 ]
 
-# Bảng màu Daylight Acoustic Waterfall (Light Mode, Zero-Violet: Giấy băng -> Lam nhạt -> Xanh trời -> Ngọc lục -> Hổ phách -> Đỏ son)
 SPECTROID_POS = [0.0, 0.16, 0.36, 0.56, 0.76, 0.90, 1.0]
 SPECTROID_COLORS = [
     (246, 250, 253, 255),
@@ -36,7 +33,6 @@ SPECTROID_COLORS = [
     (185, 28, 28, 255),
 ]
 
-# --- Design System Tokens (taste-skill: Frost & Slate Light Telemetry, Zero-Violet) ---
 PALETTE = {
     "bg": "#EFF5F9",
     "surface": "#FFFFFF",

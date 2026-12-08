@@ -9,8 +9,6 @@ def _ensure_qt_plugins_visible() -> None:
     if not os.path.isdir(qt_plugins_root):
         return
 
-    # Trên macOS (thư mục Documents đồng bộ iCloud), các file trong .venv có thể bị gắn cờ
-    # UF_HIDDEN khiến QFactoryLoader của Qt6 bỏ qua toàn bộ .dylib và gây crash khi mở app.
     if hasattr(os, "chflags") and hasattr(stat, "UF_HIDDEN"):
         for dirpath, dirnames, filenames in os.walk(qt_plugins_root):
             for entry in (*dirnames, *filenames):

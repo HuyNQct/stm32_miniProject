@@ -161,7 +161,6 @@ class SidebarWidget(QWidget):
         self.val_gain, self.sld_gain = self._add_slider_block(
             lay, "Khuếch đại đầu vào (Pre-amp)", "+0 dB", -18, 30, 0
         )
-        # Sửa lỗi: giá trị khởi tạo 10 tương ứng chính xác +1.0 dB/oct (tilt = value / 10.0)
         self.val_tilt, self.sld_tilt = self._add_slider_block(
             lay, "Bù nghiêng dải cao (Tilt)", "+1.0 dB/oct", 0, 60, 10
         )

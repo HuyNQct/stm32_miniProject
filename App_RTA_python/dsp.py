@@ -24,7 +24,6 @@ _LOG_STEP = (LOG_FREQS[-1] / LOG_FREQS[0]) ** (0.5 / (N_LOG_BINS - 1))
 LOG_EDGES_LO = LOG_FREQS / _LOG_STEP
 LOG_EDGES_HI = LOG_FREQS * _LOG_STEP
 
-# Trọng số trộn Cosine giữa nhánh Trầm (<350 Hz) và nhánh Cao (>700 Hz)
 _XOVER_LO = 350.0
 _XOVER_HI = 700.0
 _T = np.clip((np.log2(LOG_FREQS) - np.log2(_XOVER_LO)) / (np.log2(_XOVER_HI) - np.log2(_XOVER_LO)), 0.0, 1.0)
@@ -42,7 +41,6 @@ def build_gaussian_kernel(sigma_bins: float) -> np.ndarray:
 
 
 class ButterworthHPF2:
-    """Bộ lọc thông cao Butterworth bậc 2 (fc = 18 Hz) giữ trọn Sub-bass và cắt trôi DC."""
     def __init__(self, fc: float = 18.0):
         self.fc = fc
         self.z1 = 0.0
@@ -90,7 +88,6 @@ class ButterworthHPF2:
 
 
 class SpectrumProcessor:
-    """Dual-Resolution FFT (4096 cho Bass + 1024 cho Mid/High) + RMS Binning trục Log."""
     def __init__(self):
         self.win_lo = np.hanning(WIN_SIZE)
         self.norm_lo = float(np.sum(self.win_lo)) / 2.0
