@@ -17,6 +17,7 @@ cmake-build-*/
 build/
 out/
 CMakeFiles/
+skills/
 CMakeCache.txt
 cmake_install.cmake
 CTestTestfile.cmake
