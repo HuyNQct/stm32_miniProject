@@ -1,11 +1,12 @@
 #include "irq_config.h"
 
+#include "tim.h"
+
 #define BTN_DEBOUNCE_MS         30U
 #define USART_CR1_PS_Msk        (1UL << 9U)
 #define USART_SR_PE_Msk         (1UL << 0U)
 #define USART_SR_FE_Msk         (1UL << 1U)
 #define USART_SR_NE_Msk         (1UL << 2U)
-#define TIM_CR1_CEN_Msk         (1UL << 0U)
 
 volatile int8_t g_readyHalf_idx = -1;  // -1 = chua co, 0 = fisrt half, 1 = second half
 volatile uint16_t g_dmaOverrun_cnt = 0U;
@@ -50,9 +51,9 @@ static void toggle_stream_state(void)
 {
     s_status_flags ^= RTA_FLAG_STREAM_EN;
     if (s_status_flags & RTA_FLAG_STREAM_EN) {
-        SET_BIT(TIM3->CR1, TIM_CR1_CEN_Msk);
+        tim_enable(TIM3);
     } else {
-        CLEAR_BIT(TIM3->CR1, TIM_CR1_CEN_Msk);
+        tim_disable(TIM3);
     }
 }
 
@@ -71,13 +72,13 @@ static void set_sampling_rate(uint32_t fs_hz)
     uint32_t pclk1 = rcc_getPCLK1Freq();
     uint32_t tim3_clk = (pclk1 < rcc_getHCLKFreq()) ? (pclk1 * 2U) : pclk1;
 
-    CLEAR_BIT(TIM3->CR1, TIM_CR1_CEN_Msk);
-    WRITE_REG(TIM3->CNT, 0U);
-    WRITE_REG(TIM3->ARR, (tim3_clk / fs_hz) - 1U);
+    tim_disable(TIM3);
+    tim_setCounter(TIM3, 0U);
+    tim_setArr(TIM3, (tim3_clk / fs_hz) - 1U);
     s_current_fs = (uint16_t)fs_hz;
 
     if (s_status_flags & RTA_FLAG_STREAM_EN) {
-        SET_BIT(TIM3->CR1, TIM_CR1_CEN_Msk);
+        tim_enable(TIM3);
     }
 }
 

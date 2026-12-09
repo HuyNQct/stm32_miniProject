@@ -229,15 +229,15 @@ typedef struct
     volatile uint32_t CNT;
     volatile uint32_t PSC;
     volatile uint32_t ARR;
-    uint32_t reserved;
+    volatile uint32_t RCR;
     volatile uint32_t CCR1;
     volatile uint32_t CCR2;
     volatile uint32_t CCR3;
     volatile uint32_t CCR4;
-    uint32_t reserved2;
+    volatile uint32_t BDTR;
     volatile uint32_t DCR;
     volatile uint32_t DMAR;
-} GP_TIM_TypeDef;
+} TIM_TypeDef;
 
 // Cortex M3
 typedef struct {
@@ -286,14 +286,14 @@ typedef struct
 #define GPIOC    ((GPIO_TypeDef *)GPIOC_BASE)
 #define ADC1     ((ADC_TypeDef *)ADC1_BASE)
 #define ADC2     ((ADC_TypeDef *)ADC2_BASE)
-#define TIM1     ((AC_TIM_TypeDef *)TIM1_BASE)
+#define TIM1     ((TIM_TypeDef *)TIM1_BASE)
 #define SPI1     ((SPI_TypeDef *)SPI1_BASE)
 #define USART1   ((USART_TypeDef *)USART1_BASE)
 
 // APB1
-#define TIM2     ((GP_TIM_TypeDef *)TIM2_BASE)
-#define TIM3     ((GP_TIM_TypeDef *)TIM3_BASE)
-#define TIM4     ((GP_TIM_TypeDef *)TIM4_BASE)
+#define TIM2     ((TIM_TypeDef *)TIM2_BASE)
+#define TIM3     ((TIM_TypeDef *)TIM3_BASE)
+#define TIM4     ((TIM_TypeDef *)TIM4_BASE)
 #define SPI2     ((SPI_TypeDef *)SPI2_BASE)
 #define SPI3     ((SPI_TypeDef *)SPI3_BASE)
 #define USART2   ((USART_TypeDef *)USART2_BASE)

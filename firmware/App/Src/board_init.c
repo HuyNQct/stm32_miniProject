@@ -7,6 +7,8 @@
 #include "usart.h"
 #include "dma.h"
 #include "adc.h"
+#include "tim.h"
+#include "spi.h"
 
 volatile uint16_t g_adc_buf[AUDIO_FULL_BUF_LEN];
 
@@ -89,10 +91,12 @@ static void audio_setup(void)
 
     uint32_t pclk1 = rcc_getPCLK1Freq();
     uint32_t tim3_clk = (pclk1 < rcc_getHCLKFreq()) ? (pclk1 * 2U) : pclk1;
-    WRITE_REG(TIM3->PSC, 0U);
-    WRITE_REG(TIM3->ARR, (tim3_clk / AUDIO_SAMPLE_RATE) - 1U);
-    MODIFY_REG(TIM3->CR2, GEN_MASK(3, 4), 0x2UL << 4U); // use update event as TRGO
-    SET_BIT(TIM3->CR1, 1UL << 0U);    // enable counter
+    tim_initBase(TIM3, &(TIM_BaseConfig){
+            .psc = 0U,
+            .arr = (tim3_clk / AUDIO_SAMPLE_RATE) - 1U,
+            .arpe = 1U });  // enable auto-reload
+    tim_configTrgo(TIM3, TIM_TRGO_UPDATE);
+    tim_enable(TIM3);
 }
 
 static void irq_setup(void)
