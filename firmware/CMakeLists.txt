@@ -32,6 +32,7 @@ include_directories(
         Drivers/dma
         Drivers/adc
         Drivers/spi
+        Drivers/tim
         App/Inc
 )
 
