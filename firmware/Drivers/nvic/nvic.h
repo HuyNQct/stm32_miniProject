@@ -13,6 +13,8 @@ typedef enum {
     EXTI4_IRQn      = 10,
     DMA1_Channel1_IRQn = 11,
     DMA1_Channel2_IRQn = 12,
+    DMA1_Channel3_IRQn = 13,
+    DMA1_Channel4_IRQn = 14,
     EXTI9_5_IRQn    = 23,
     TIM2_IRQn       = 28,
     TIM3_IRQn       = 29,
