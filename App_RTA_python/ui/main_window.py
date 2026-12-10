@@ -120,6 +120,12 @@ class MainWindow(QMainWindow):
         self.sidebar.reset_stats_req.connect(self.worker.reset_stats)
         self.sidebar.dsp_changed.connect(self._on_dsp_changed)
 
+        self.sidebar.recorder.play_stm32_requested.connect(self.worker.play_audio_bytes)
+        self.sidebar.recorder.stop_stm32_requested.connect(self.worker.stop_audio_playback)
+        self.sidebar.recorder.status_msg.connect(self._on_status)
+        self.worker.playback_state_changed.connect(self.sidebar.set_i2s_playing)
+        self.worker.playback_progress.connect(self.sidebar.recorder.set_stm32_progress)
+
     def _on_dsp_changed(self, *args) -> None:
         self.spectrum.apply_dsp_settings(*args)
         self._last_good_frames = -1
@@ -138,17 +144,17 @@ class MainWindow(QMainWindow):
         self.btn_toggle_side.setText("Ẩn bảng điều khiển" if visible else "Mở bảng điều khiển")
         QTimer.singleShot(0, self.ambient.invalidate_mask)
 
-    def _toggle_connect(self, data_port: str, cmd_port: str) -> None:
+    def _toggle_connect(self, data_port: str) -> None:
         if self.worker.isRunning():
             self.worker.stop()
             self.sidebar.set_connection_state(False, False)
         else:
             if not data_port:
-                self._on_status("Chưa chọn cổng DATA (USART1).")
+                self._on_status("Chưa chọn cổng USART1 (921600 8-E-1).")
                 return
             self._is_sim = False
             self._last_good_frames = -1
-            self.worker.configure(data_port, cmd_port, sim_mode=False)
+            self.worker.configure(data_port, sim_mode=False)
             self.worker.start(QThread.Priority.HighestPriority)
             self.sidebar.set_connection_state(True, False)
 
@@ -159,7 +165,7 @@ class MainWindow(QMainWindow):
         else:
             self._is_sim = True
             self._last_good_frames = -1
-            self.worker.configure("", "", sim_mode=True)
+            self.worker.configure("", sim_mode=True)
             self.worker.start(QThread.Priority.HighPriority)
             self.sidebar.set_connection_state(True, True)
 
@@ -173,6 +179,8 @@ class MainWindow(QMainWindow):
         stream_active = False
         if not running:
             self._apply_state_pill("STANDBY", PALETTE["muted"], PALETTE["well"], PALETTE["hairline"])
+        elif snap.tx_playing:
+            self._apply_state_pill("I2S TX PLAY", PALETTE["accent"], PALETTE["accent_soft"], "#9CD4E0")
         else:
             stream_on = bool(snap.status_flags & RTA_FLAG_STREAM_EN)
             parity_inj = bool(snap.status_flags & RTA_FLAG_PARITY_ERR)
@@ -207,5 +215,7 @@ class MainWindow(QMainWindow):
         self.ambient.update_environment(rms_norm, bass_e, mid_e, high_e, active=stream_active)
 
     def closeEvent(self, event) -> None:
+        self.sidebar.recorder.engine.stop_recording()
+        self.sidebar.recorder.engine.stop_pc_preview()
         self.worker.stop()
         super().closeEvent(event)

@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
 
 from config import RTA_FLAG_STREAM_EN, RTA_FLAG_PARITY_ERR, PALETTE, FONT_MONO
 from protocol import TelemetrySnapshot
+from ui.recorder_widget import RecorderTabWidget
 
 
 def _make_hairline() -> QFrame:
@@ -23,7 +24,7 @@ def _set_btn_active(btn: QPushButton, active: bool) -> None:
 
 
 class SidebarWidget(QWidget):
-    connect_requested = pyqtSignal(str, str)
+    connect_requested = pyqtSignal(str)
     sim_requested     = pyqtSignal()
     cmd_requested     = pyqtSignal(str)
     reset_stats_req   = pyqtSignal()
@@ -31,8 +32,9 @@ class SidebarWidget(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setFixedWidth(328)
+        self.setFixedWidth(348)
         self._is_running = False
+        self._is_i2s_playing = False
         self._fs_buttons: dict[int, QPushButton] = {}
         self._last_err_tier: int = -1
         self._last_ovr_zero: bool | None = None
@@ -47,9 +49,11 @@ class SidebarWidget(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
+        self.recorder = RecorderTabWidget()
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_control_tab(), "Kết nối")
         self.tabs.addTab(self._build_dsp_tab(), "Xử lý phổ")
+        self.tabs.addTab(self.recorder, "Thu âm")
         self.tabs.addTab(self._build_telemetry_tab(), "Chẩn đoán")
         root.addWidget(self.tabs)
 
@@ -59,21 +63,18 @@ class SidebarWidget(QWidget):
         lay.setContentsMargins(16, 16, 16, 16)
         lay.setSpacing(12)
 
-        lay.addWidget(QLabel("Giao tiếp Split-Baudrate", objectName="PanelTitle"))
+        lay.addWidget(QLabel("Giao tiếp Song công (USART1)", objectName="PanelTitle"))
 
         col_data = QVBoxLayout()
         col_data.setSpacing(4)
-        col_data.addWidget(QLabel("Luồng dữ liệu · USART1 (921600 8E1)", objectName="SectionTitle"))
+        col_data.addWidget(QLabel("Cổng nối tiếp · USART1 (921600 8E1)", objectName="SectionTitle"))
         self.cb_data = QComboBox()
         col_data.addWidget(self.cb_data)
+        lbl_uart_note = QLabel("PA9 (TX phổ RTA) · PA10 (RX lệnh & âm thanh I2S)")
+        lbl_uart_note.setObjectName("MutedText")
+        lbl_uart_note.setStyleSheet(f"color: {PALETTE['dim']}; font-size: 11px;")
+        col_data.addWidget(lbl_uart_note)
         lay.addLayout(col_data)
-
-        col_cmd = QVBoxLayout()
-        col_cmd.setSpacing(4)
-        col_cmd.addWidget(QLabel("Luồng điều khiển · USART2 (9600 8N1)", objectName="SectionTitle"))
-        self.cb_cmd = QComboBox()
-        col_cmd.addWidget(self.cb_cmd)
-        lay.addLayout(col_cmd)
 
         row_conn = QHBoxLayout()
         row_conn.setSpacing(8)
@@ -301,15 +302,16 @@ class SidebarWidget(QWidget):
         cu_ports = [p for p in all_ports if "/dev/cu." in p and "Bluetooth" not in p]
         ports = cu_ports if cu_ports else all_ports
 
+        prev = self.cb_data.currentText()
         self.cb_data.clear()
-        self.cb_cmd.clear()
-        self.cb_cmd.addItem("(None)")
         for p in ports:
             self.cb_data.addItem(p)
-            self.cb_cmd.addItem(p)
+        idx = self.cb_data.findText(prev)
+        if idx >= 0:
+            self.cb_data.setCurrentIndex(idx)
 
     def _on_connect_click(self) -> None:
-        self.connect_requested.emit(self.cb_data.currentText(), self.cb_cmd.currentText())
+        self.connect_requested.emit(self.cb_data.currentText())
 
     def _emit_dsp(self) -> None:
         gain = float(self.sld_gain.value())
@@ -332,8 +334,20 @@ class SidebarWidget(QWidget):
             self.chk_dual_res.isChecked(),
         )
 
+    def set_i2s_playing(self, playing: bool) -> None:
+        self._is_i2s_playing = playing
+        self.recorder.set_stm32_playing(playing)
+        cmd_enabled = not playing
+        self.btn_stream.setEnabled(cmd_enabled)
+        self.btn_err.setEnabled(cmd_enabled)
+        for b in self._fs_buttons.values():
+            b.setEnabled(cmd_enabled)
+
     def set_connection_state(self, running: bool, is_sim: bool) -> None:
         self._is_running = running
+        self.recorder.set_connection_state(running)
+        if not running:
+            self.set_i2s_playing(False)
         if running:
             self.btn_connect.setText("Ngắt kết nối" if not is_sim else "Kết nối thiết bị")
             self.btn_sim.setText("Dừng mô phỏng" if is_sim else "Chạy mô phỏng (Demo)")
