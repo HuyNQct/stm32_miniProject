@@ -2,12 +2,13 @@ import numpy as np
 from PyQt6.QtCore import Qt, QRectF, pyqtSignal
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QPainterPath
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QSlider, QFrame, QFileDialog
 )
 
 from audio_recorder import AudioRecorderEngine
 from config import PALETTE, FONT_MONO, I2S_SAMPLE_RATE
+from ui.liquid_widgets import LiquidGlassButton
 
 
 def _make_hairline() -> QFrame:
@@ -166,7 +167,7 @@ class RecorderTabWidget(QWidget):
         mic_row.setSpacing(6)
         self.cb_mic = QComboBox()
         mic_row.addWidget(self.cb_mic, stretch=1)
-        self.btn_scan_mic = QPushButton("Quét", objectName="CompactBtn")
+        self.btn_scan_mic = LiquidGlassButton("Quét", variant="compact")
         self.btn_scan_mic.clicked.connect(self.refresh_microphones)
         mic_row.addWidget(self.btn_scan_mic)
         mic_col.addLayout(mic_row)
@@ -188,17 +189,17 @@ class RecorderTabWidget(QWidget):
         lay.addLayout(info_row)
 
         # Nút thu âm chính
-        self.btn_record = QPushButton("Bắt đầu thu âm")
+        self.btn_record = LiquidGlassButton("Bắt đầu thu âm", variant="danger")
         self.btn_record.clicked.connect(self._on_record_click)
         lay.addWidget(self.btn_record)
 
         # Hàng thao tác tệp & âm thử
         util_row = QHBoxLayout()
         util_row.setSpacing(6)
-        self.btn_load_wav = QPushButton("Mở WAV", objectName="CompactBtn")
-        self.btn_save_wav = QPushButton("Lưu WAV", objectName="CompactBtn")
-        self.btn_tone = QPushButton("Tone 440", objectName="CompactBtn")
-        self.btn_clear = QPushButton("Xóa", objectName="CompactBtn")
+        self.btn_load_wav = LiquidGlassButton("Mở WAV", variant="compact")
+        self.btn_save_wav = LiquidGlassButton("Lưu WAV", variant="compact")
+        self.btn_tone = LiquidGlassButton("Tone 440", variant="compact")
+        self.btn_clear = LiquidGlassButton("Xóa", variant="compact")
         self.btn_load_wav.clicked.connect(self._on_load_wav)
         self.btn_save_wav.clicked.connect(self._on_save_wav)
         self.btn_tone.clicked.connect(self._on_tone_click)
@@ -233,11 +234,11 @@ class RecorderTabWidget(QWidget):
         vol_blk.addWidget(self.sld_gain)
         lay.addLayout(vol_blk)
 
-        self.btn_preview = QPushButton("Nghe thử trên PC")
+        self.btn_preview = LiquidGlassButton("Nghe thử trên PC")
         self.btn_preview.clicked.connect(self._on_preview_click)
         lay.addWidget(self.btn_preview)
 
-        self.btn_play_stm32 = QPushButton("Phát qua STM32 (I2S)", objectName="PrimaryBtn")
+        self.btn_play_stm32 = LiquidGlassButton("Phát qua STM32 (I2S)", variant="primary")
         self.btn_play_stm32.clicked.connect(self._on_play_stm32_click)
         lay.addWidget(self.btn_play_stm32)
 
@@ -308,10 +309,8 @@ class RecorderTabWidget(QWidget):
         if rec:
             self._apply_badge("ĐANG THU", PALETTE["err"], PALETTE["err_bg"], PALETTE["err_bd"])
             self.btn_record.setText("Dừng thu âm")
-            self.btn_record.setStyleSheet(
-                f"background-color: {PALETTE['err']}; border: 1px solid {PALETTE['err']}; "
-                "color: #FFFFFF; border-radius: 6px; padding: 6px 12px; font-weight: 600;"
-            )
+            self.btn_record.set_variant("danger")
+            self.btn_record.set_active(True)
         else:
             if stm_play:
                 self._apply_badge("PHÁT I2S", PALETTE["accent"], PALETTE["accent_soft"], "#9CD4E0")
@@ -320,18 +319,11 @@ class RecorderTabWidget(QWidget):
             else:
                 self._apply_badge("SẴN SÀNG", PALETTE["ok"], PALETTE["ok_bg"], PALETTE["ok_bd"])
             self.btn_record.setText("Bắt đầu thu âm")
-            self.btn_record.setStyleSheet(
-                f"background-color: {PALETTE['err_bg']}; border: 1px solid {PALETTE['err_bd']}; "
-                "color: #B91C1C; border-radius: 6px; padding: 6px 12px; font-weight: 500;"
-            )
+            self.btn_record.set_variant("danger")
+            self.btn_record.set_active(False)
 
         can_record = (not stm_play) and (self.cb_mic.currentText() != "(Không có Micro)")
         self.btn_record.setEnabled(can_record)
-        if not rec and not can_record:
-            self.btn_record.setStyleSheet(
-                f"background-color: {PALETTE['surface_alt']}; border: 1px solid {PALETTE['hairline']}; "
-                f"color: {PALETTE['dim']}; border-radius: 6px; padding: 6px 12px; font-weight: 500;"
-            )
         self.cb_mic.setEnabled(not rec and not stm_play)
         self.btn_scan_mic.setEnabled(not rec and not stm_play)
 

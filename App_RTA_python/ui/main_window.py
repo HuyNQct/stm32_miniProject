@@ -1,14 +1,17 @@
+import sys
 import pyqtgraph as pg
-from PyQt6.QtCore import Qt, QThread, QTimer
-from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtCore import Qt, QThread, QTimer, QVariantAnimation, QEasingCurve
+from PyQt6.QtGui import QKeySequence, QShortcut, QGuiApplication
 from PyQt6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QFrame
+    QMainWindow, QVBoxLayout, QHBoxLayout,
+    QLabel, QFrame
 )
 
 from config import LIGHT_QSS, PALETTE, FONT_MONO, RTA_FLAG_STREAM_EN, RTA_FLAG_PARITY_ERR
 from serial_worker import SerialWorker
 from ui.ambient_canvas import AmbientCanvasWidget
+from ui.liquid_widgets import LiquidGlassButton
+from ui.mac_glass import enable_macos_liquid_glass
 from ui.spectrum_widget import SpectrumWidget
 from ui.waveform_widget import WaveformWidget
 from ui.sidebar_widget import SidebarWidget
@@ -18,8 +21,12 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("STM32F103 Audio RTA — Bare-Metal Telemetry Analyzer")
-        self.resize(1400, 860)
-        self.setMinimumSize(1060, 680)
+        self.resize(1420, 860)
+        self.setMinimumSize(1080, 680)
+        self._want_mac_glass = (sys.platform == "darwin" and QGuiApplication.platformName() == "cocoa")
+        self._mac_glass_applied = False
+        if self._want_mac_glass:
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet(LIGHT_QSS)
         pg.setConfigOptions(antialias=False, useOpenGL=False)
 
@@ -29,13 +36,22 @@ class MainWindow(QMainWindow):
         self._last_state_key = ""
         self._last_good_frames = -1
         self._telemetry_div = 0
+        self._sidebar_open = True
+        self._sidebar_width = 364
+
+        self._sidebar_anim = QVariantAnimation(self)
+        self._sidebar_anim.setDuration(240)
+        self._sidebar_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._sidebar_anim.valueChanged.connect(self._on_sidebar_anim_step)
+        self._sidebar_anim.finished.connect(self._on_sidebar_anim_done)
 
         self._build_ui()
         self._connect_signals()
 
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self._on_tick)
-        self.timer.start(33)
+        self.timer.start(16)
 
     def _build_ui(self) -> None:
         self.ambient = AmbientCanvasWidget(self)
@@ -60,7 +76,7 @@ class MainWindow(QMainWindow):
         self.lbl_state_pill = QLabel("STANDBY")
         self.lbl_state_pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
         top_lay.addWidget(self.lbl_state_pill)
-        self._apply_state_pill("STANDBY", PALETTE["muted"], PALETTE["well"], PALETTE["hairline"])
+        self._apply_state_pill("STANDBY", PALETTE["muted"], "rgba(218, 228, 238, 175)", "rgba(176, 194, 210, 165)")
 
         self.lbl_status = QLabel("Sẵn sàng kết nối UART hoặc chạy mô phỏng.", objectName="MutedText")
         top_lay.addWidget(self.lbl_status)
@@ -73,12 +89,12 @@ class MainWindow(QMainWindow):
         for chip in (self.chip_fs, self.chip_ber, self.chip_dma, self.chip_fps):
             top_lay.addWidget(chip)
 
-        self.btn_ambient = QPushButton("Môi trường: Bật", objectName="CompactBtn")
-        self.btn_ambient.setProperty("active", True)
+        self.btn_ambient = LiquidGlassButton("Môi trường: Bật", variant="compact")
+        self.btn_ambient.set_active(True, animate=False)
         self.btn_ambient.clicked.connect(self._toggle_ambient)
         top_lay.addWidget(self.btn_ambient)
 
-        self.btn_toggle_side = QPushButton("Ẩn bảng điều khiển", objectName="CompactBtn")
+        self.btn_toggle_side = LiquidGlassButton("Ẩn bảng điều khiển", variant="compact")
         self.btn_toggle_side.clicked.connect(self._toggle_sidebar)
         top_lay.addWidget(self.btn_toggle_side)
         root.addWidget(top)
@@ -98,6 +114,7 @@ class MainWindow(QMainWindow):
         body.addLayout(left_col, stretch=1)
 
         self.sidebar = SidebarWidget()
+        self._sidebar_width = self.sidebar.width()
         body.addWidget(self.sidebar)
         root.addLayout(body, stretch=1)
 
@@ -110,7 +127,7 @@ class MainWindow(QMainWindow):
         self.lbl_state_pill.setStyleSheet(
             f"font-family: {FONT_MONO}; font-size: 11px; font-weight: 600; "
             f"color: {fg}; background-color: {bg}; border: 1px solid {border}; "
-            f"border-radius: 5px; padding: 0px 8px; min-height: 24px; max-height: 24px;"
+            f"border-radius: 7px; padding: 0px 9px; min-height: 24px; max-height: 24px;"
         )
 
     def _connect_signals(self) -> None:
@@ -134,15 +151,36 @@ class MainWindow(QMainWindow):
         enabled = not self.ambient.is_ambient_enabled()
         self.ambient.set_ambient_enabled(enabled)
         self.btn_ambient.setText("Môi trường: Bật" if enabled else "Môi trường: Tắt")
-        self.btn_ambient.setProperty("active", enabled)
-        self.btn_ambient.style().unpolish(self.btn_ambient)
-        self.btn_ambient.style().polish(self.btn_ambient)
+        self.btn_ambient.set_active(enabled, animate=True)
 
     def _toggle_sidebar(self) -> None:
-        visible = not self.sidebar.isVisible()
-        self.sidebar.setVisible(visible)
-        self.btn_toggle_side.setText("Ẩn bảng điều khiển" if visible else "Mở bảng điều khiển")
-        QTimer.singleShot(0, self.ambient.invalidate_mask)
+        self._sidebar_open = not self._sidebar_open
+        self.btn_toggle_side.setText(
+            "Ẩn bảng điều khiển" if self._sidebar_open else "Mở bảng điều khiển"
+        )
+        self._sidebar_anim.stop()
+        if self._sidebar_open:
+            cur_w = self.sidebar.width() if self.sidebar.isVisible() else 0
+            self.sidebar.setFixedWidth(cur_w)
+            self.sidebar.show()
+            self._sidebar_anim.setStartValue(float(cur_w))
+            self._sidebar_anim.setEndValue(float(self._sidebar_width))
+        else:
+            cur_w = self.sidebar.width() if self.sidebar.isVisible() else 0
+            self._sidebar_anim.setStartValue(float(cur_w))
+            self._sidebar_anim.setEndValue(0.0)
+        self._sidebar_anim.start()
+
+    def _on_sidebar_anim_step(self, value) -> None:
+        w = max(0, int(round(float(value))))
+        self.sidebar.setFixedWidth(w)
+
+    def _on_sidebar_anim_done(self) -> None:
+        if not self._sidebar_open:
+            self.sidebar.hide()
+        else:
+            self.sidebar.setFixedWidth(self._sidebar_width)
+        self.ambient.invalidate_mask()
 
     def _toggle_connect(self, data_port: str) -> None:
         if self.worker.isRunning():
@@ -178,24 +216,42 @@ class MainWindow(QMainWindow):
         running = self.worker.isRunning()
         stream_active = False
         if not running:
-            self._apply_state_pill("STANDBY", PALETTE["muted"], PALETTE["well"], PALETTE["hairline"])
+            self._apply_state_pill(
+                "STANDBY", PALETTE["muted"],
+                "rgba(218, 228, 238, 175)", "rgba(176, 194, 210, 165)"
+            )
         elif snap.tx_playing:
-            self._apply_state_pill("I2S TX PLAY", PALETTE["accent"], PALETTE["accent_soft"], "#9CD4E0")
+            self._apply_state_pill(
+                "I2S TX PLAY", PALETTE["accent"],
+                "rgba(14, 110, 125, 34)", "rgba(14, 110, 125, 110)"
+            )
         else:
             stream_on = bool(snap.status_flags & RTA_FLAG_STREAM_EN)
             parity_inj = bool(snap.status_flags & RTA_FLAG_PARITY_ERR)
             if parity_inj:
-                self._apply_state_pill("PARITY FAULT", PALETTE["err"], PALETTE["err_bg"], PALETTE["err_bd"])
+                self._apply_state_pill(
+                    "PARITY FAULT", PALETTE["err"],
+                    "rgba(240, 223, 223, 210)", "rgba(214, 176, 176, 195)"
+                )
             elif not stream_on:
-                self._apply_state_pill("PAUSED", PALETTE["warn"], PALETTE["warn_bg"], PALETTE["warn_bd"])
+                self._apply_state_pill(
+                    "PAUSED", PALETTE["warn"],
+                    "rgba(241, 230, 210, 210)", "rgba(216, 188, 142, 195)"
+                )
             elif self._is_sim:
-                self._apply_state_pill("SIMULATION", PALETTE["accent"], PALETTE["accent_soft"], "#9CD4E0")
+                self._apply_state_pill(
+                    "SIMULATION", PALETTE["accent"],
+                    "rgba(14, 110, 125, 34)", "rgba(14, 110, 125, 110)"
+                )
                 stream_active = True
             else:
-                self._apply_state_pill("LIVE 8E1", PALETTE["ok"], PALETTE["ok_bg"], PALETTE["ok_bd"])
+                self._apply_state_pill(
+                    "LIVE 8E1", PALETTE["ok"],
+                    "rgba(220, 236, 226, 210)", "rgba(165, 204, 180, 195)"
+                )
                 stream_active = True
 
-        self._telemetry_div = (self._telemetry_div + 1) % 3
+        self._telemetry_div = (self._telemetry_div + 1) % 6
         if self._telemetry_div == 0:
             err_rate = self.sidebar.update_telemetry(snap)
             self.chip_fs.setText(f"Fs  {snap.fs_hz // 1000} kHz" if running else "Fs  --- kHz")
@@ -210,9 +266,18 @@ class MainWindow(QMainWindow):
                 self._last_good_frames = snap.good_frames
                 self.spectrum.update_spectrum(snap.win_samples, snap.fs_hz, snap.good_frames)
                 self.waveform.update_waveform(snap.env_peak, snap.env_rms, snap.latest_rms_dbfs, snap.dc_bias_raw)
+            elif stream_active:
+                self.spectrum.step_animation()
 
         bass_e, mid_e, high_e = self.spectrum.band_energy
         self.ambient.update_environment(rms_norm, bass_e, mid_e, high_e, active=stream_active)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._want_mac_glass and not self._mac_glass_applied:
+            self._mac_glass_applied = True
+            if enable_macos_liquid_glass(self, corner_radius=0.0):
+                self.ambient.set_glass_mode(True)
 
     def closeEvent(self, event) -> None:
         self.sidebar.recorder.engine.stop_recording()

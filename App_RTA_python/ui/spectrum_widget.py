@@ -2,7 +2,7 @@ import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import Qt, QRectF
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
+from PyQt6.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QLabel
 
 from config import (
     N_LOG_BINS, WATERFALL_ROWS, LOG_FREQS,
@@ -10,6 +10,7 @@ from config import (
     PALETTE
 )
 from dsp import SpectrumProcessor
+from ui.liquid_widgets import LiquidGlassButton
 
 
 class SpectrumWidget(QFrame):
@@ -28,6 +29,8 @@ class SpectrumWidget(QFrame):
 
         self.x_bins = np.arange(N_LOG_BINS, dtype=np.float64)
         self.spec_smooth = np.full(N_LOG_BINS, self.min_db, dtype=np.float64)
+        self._target_db = np.full(N_LOG_BINS, self.min_db, dtype=np.float64)
+        self._has_data = False
         self.peak_hold = np.full(N_LOG_BINS, self.min_db, dtype=np.float64)
         self.wf_buf = np.full((N_LOG_BINS, WATERFALL_ROWS), self.min_db, dtype=np.float32)
 
@@ -37,7 +40,9 @@ class SpectrumWidget(QFrame):
         self.band_energy = (0.0, 0.0, 0.0)
 
         self._cmap = pg.ColorMap(pos=SPECTROID_POS, color=SPECTROID_COLORS)
-        self._lut = self._cmap.getLookupTable(nPts=256)
+        self._lut = self._cmap.getLookupTable(nPts=256, alpha=True).astype(np.uint8)
+        self._wf_rgba = np.empty((N_LOG_BINS, WATERFALL_ROWS, 4), dtype=np.uint8)
+        self._wf_rgba[:] = self._lut[0]
         self._last_frame_id = -1
 
         self._build_ui()
@@ -83,11 +88,11 @@ class SpectrumWidget(QFrame):
         self.lbl_cursor = QLabel("Con trỏ  --- Hz · --- dB", objectName="ReadoutChip")
         hdr.addWidget(self.lbl_cursor)
 
-        self.btn_freeze = QPushButton("Giữ hình", objectName="CompactBtn")
+        self.btn_freeze = LiquidGlassButton("Giữ hình", variant="compact")
         self.btn_freeze.clicked.connect(self._toggle_freeze)
         hdr.addWidget(self.btn_freeze)
 
-        btn_clr = QPushButton("Xóa đỉnh", objectName="CompactBtn")
+        btn_clr = LiquidGlassButton("Xóa đỉnh", variant="compact")
         btn_clr.clicked.connect(self.reset_peak)
         hdr.addWidget(btn_clr)
         lay.addLayout(hdr)
@@ -101,6 +106,7 @@ class SpectrumWidget(QFrame):
         ]
 
         self.spec_plot = pg.PlotWidget(background=PALETTE["well"])
+        self.spec_plot.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self._style_plot_axes(self.spec_plot, axis_font)
         self.spec_plot.setYRange(self.min_db, self.max_db, padding=0)
         self.spec_plot.setXRange(0, N_LOG_BINS - 1, padding=0)
@@ -112,25 +118,25 @@ class SpectrumWidget(QFrame):
 
         for f in GRID_LINES_FREQS:
             is_decade = f in (100, 1000, 10000)
-            pen = pg.mkPen((18, 33, 43, 52 if is_decade else 20), width=1)
+            pen = pg.mkPen((27, 36, 44, 46 if is_decade else 18), width=1)
             self.spec_plot.addItem(pg.InfiniteLine(pos=self._freq_to_x(f), angle=90, movable=False, pen=pen))
 
         self.peak_curve = self.spec_plot.plot(
             pen=pg.mkPen(color=PALETTE["peak"], width=1.25),
-            antialias=True,
+            antialias=False,
         )
         self.spec_curve = self.spec_plot.plot(
-            pen=pg.mkPen(color=PALETTE["trace"], width=1.8),
+            pen=pg.mkPen(color=PALETTE["trace"], width=1.6),
             fillLevel=self.min_db,
-            brush=pg.mkBrush(14, 165, 233, 38),
-            antialias=True,
+            brush=pg.mkBrush(11, 116, 155, 34),
+            antialias=False,
         )
 
         self.peak_dot = pg.ScatterPlotItem(
-            size=8,
+            size=7,
             symbol="o",
-            pen=pg.mkPen("#EA580C", width=2.0),
-            brush=pg.mkBrush(255, 255, 255, 240),
+            pen=pg.mkPen("#C2690A", width=1.8),
+            brush=pg.mkBrush(236, 239, 243, 240),
         )
         self.spec_plot.addItem(self.peak_dot)
 
@@ -139,7 +145,7 @@ class SpectrumWidget(QFrame):
         self.peak_text.setZValue(20)
         self.spec_plot.addItem(self.peak_text)
 
-        cross_pen = pg.mkPen((18, 33, 43, 110), width=1, style=Qt.PenStyle.DashLine)
+        cross_pen = pg.mkPen((27, 36, 44, 100), width=1, style=Qt.PenStyle.DashLine)
         self.v_line = pg.InfiniteLine(angle=90, movable=False, pen=cross_pen)
         self.h_line = pg.InfiniteLine(angle=0, movable=False, pen=cross_pen)
         self.v_line.setVisible(False)
@@ -150,6 +156,7 @@ class SpectrumWidget(QFrame):
         lay.addWidget(self.spec_plot, stretch=9)
 
         self.wf_plot = pg.PlotWidget(background=PALETTE["well"])
+        self.wf_plot.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self._style_plot_axes(self.wf_plot, axis_font)
         self.wf_plot.setXRange(0, N_LOG_BINS - 1, padding=0)
         self.wf_plot.setYRange(-WATERFALL_ROWS, 0, padding=0)
@@ -161,15 +168,14 @@ class SpectrumWidget(QFrame):
         self.wf_plot.setXLink(self.spec_plot)
 
         self.wf_img = pg.ImageItem()
-        self.wf_img.setLookupTable(self._lut)
-        self.wf_img.setImage(self.wf_buf, autoLevels=False, levels=(self.min_db, self.max_db))
+        self.wf_img.setImage(self._wf_rgba, autoLevels=False)
         self.wf_img.setRect(QRectF(0, -WATERFALL_ROWS, N_LOG_BINS - 1, WATERFALL_ROWS))
         self.wf_plot.addItem(self.wf_img)
 
         for f in (100, 500, 1000, 2000, 5000, 10000):
-            alpha = 95 if f in (100, 1000, 10000) else 45
+            alpha = 85 if f in (100, 1000, 10000) else 40
             line = pg.InfiniteLine(
-                pos=self._freq_to_x(f), angle=90, movable=False, pen=pg.mkPen((18, 33, 43, alpha), width=1)
+                pos=self._freq_to_x(f), angle=90, movable=False, pen=pg.mkPen((27, 36, 44, alpha), width=1)
             )
             line.setZValue(10)
             self.wf_plot.addItem(line)
@@ -185,9 +191,7 @@ class SpectrumWidget(QFrame):
     def _toggle_freeze(self) -> None:
         self.is_frozen = not self.is_frozen
         self.btn_freeze.setText("Tiếp tục" if self.is_frozen else "Giữ hình")
-        self.btn_freeze.setProperty("active", self.is_frozen)
-        self.btn_freeze.style().unpolish(self.btn_freeze)
-        self.btn_freeze.style().polish(self.btn_freeze)
+        self.btn_freeze.set_active(self.is_frozen, animate=True)
 
     def reset_peak(self) -> None:
         self.peak_hold.fill(self.min_db)
@@ -224,9 +228,17 @@ class SpectrumWidget(QFrame):
         self.spec_plot.setYRange(self.min_db, self.max_db, padding=0)
         self.spec_plot.setLabel("left", "dBA" if self.use_a_weight else "dBFS", color=PALETTE["muted"])
         self.spec_curve.setFillLevel(self.min_db)
+        self.spec_smooth = np.clip(self.spec_smooth, self.min_db, self.max_db)
+        self._target_db = np.clip(self._target_db, self.min_db, self.max_db)
         self.peak_hold = np.maximum(self.peak_hold, self.min_db)
-        self.wf_img.setLevels((self.min_db, self.max_db))
+        self._rebuild_waterfall_rgba()
         self._update_mode_label()
+
+    def _rebuild_waterfall_rgba(self) -> None:
+        span = max(self.max_db - self.min_db, 10.0)
+        idx = np.clip((self.wf_buf - self.min_db) * (255.0 / span), 0, 255).astype(np.uint8)
+        self._wf_rgba[:] = self._lut[idx]
+        self.wf_img.setImage(self._wf_rgba, autoLevels=False)
 
     @staticmethod
     def _format_freq(freq_hz: float) -> str:
@@ -272,14 +284,34 @@ class SpectrumWidget(QFrame):
             samples, fs_hz, self.preamp_db, self.tilt_db_oct, self.use_a_weight, self.min_db, self.use_dual_res
         )
         clipped = np.clip(raw_db, self.min_db, self.max_db)
+        self._target_db = clipped
+        self._has_data = True
 
-        rising = clipped > self.spec_smooth
+        self.step_animation()
+
+        if frame_id != self._last_frame_id:
+            self._last_frame_id = frame_id
+            span = max(self.max_db - self.min_db, 10.0)
+            self.wf_buf[:, :-1] = self.wf_buf[:, 1:]
+            self.wf_buf[:, -1] = clipped
+            col_idx = np.clip((clipped - self.min_db) * (255.0 / span), 0, 255).astype(np.uint8)
+            self._wf_rgba[:, :-1, :] = self._wf_rgba[:, 1:, :]
+            self._wf_rgba[:, -1, :] = self._lut[col_idx]
+            self.wf_img.setImage(self._wf_rgba, autoLevels=False)
+
+    def step_animation(self) -> None:
+        """Nội suy đường phổ liên tục ở 60 FPS kể cả giữa các khung UART (10/20 kHz)."""
+        if not self._has_data or self.is_frozen:
+            return
+
+        target = self._target_db
+        rising = target > self.spec_smooth
         self.spec_smooth = np.where(
             rising,
-            0.85 * clipped + 0.15 * self.spec_smooth,
-            0.45 * clipped + 0.55 * self.spec_smooth,
+            0.55 * target + 0.45 * self.spec_smooth,
+            0.24 * target + 0.76 * self.spec_smooth,
         )
-        self.peak_hold = np.maximum(self.peak_hold - 0.12, self.spec_smooth)
+        self.peak_hold = np.maximum(self.peak_hold - 0.06, self.spec_smooth)
 
         span = max(self.max_db - self.min_db, 10.0)
         norm_spec = np.clip((self.spec_smooth - self.min_db) / span, 0.0, 1.0)
@@ -316,9 +348,3 @@ class SpectrumWidget(QFrame):
             self.peak_text.setPos(label_x, pk_db + 4.5)
 
         self.lbl_peak_chip.setText(f"Peak  {self._format_freq(pk_freq)} · {pk_db:5.1f} {unit}")
-
-        if frame_id != self._last_frame_id:
-            self._last_frame_id = frame_id
-            self.wf_buf[:, :-1] = self.wf_buf[:, 1:]
-            self.wf_buf[:, -1] = clipped
-            self.wf_img.setImage(self.wf_buf, autoLevels=False, levels=(self.min_db, self.max_db))

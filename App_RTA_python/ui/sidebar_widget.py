@@ -1,12 +1,13 @@
 import serial.tools.list_ports
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QTabWidget,
-    QLabel, QPushButton, QComboBox, QSlider, QCheckBox, QFrame
+    QWidget, QVBoxLayout, QHBoxLayout,
+    QLabel, QComboBox, QSlider, QCheckBox, QFrame
 )
 
 from config import RTA_FLAG_STREAM_EN, RTA_FLAG_PARITY_ERR, PALETTE, FONT_MONO
 from protocol import TelemetrySnapshot
+from ui.liquid_widgets import LiquidGlassButton, LiquidSegmentedControl, SmoothStackedWidget
 from ui.recorder_widget import RecorderTabWidget
 
 
@@ -16,11 +17,8 @@ def _make_hairline() -> QFrame:
     return line
 
 
-def _set_btn_active(btn: QPushButton, active: bool) -> None:
-    if btn.property("active") is not active:
-        btn.setProperty("active", active)
-        btn.style().unpolish(btn)
-        btn.style().polish(btn)
+def _set_btn_active(btn: LiquidGlassButton, active: bool) -> None:
+    btn.set_active(active, animate=True)
 
 
 class SidebarWidget(QWidget):
@@ -32,10 +30,10 @@ class SidebarWidget(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setFixedWidth(348)
+        self.setFixedWidth(364)
         self._is_running = False
         self._is_i2s_playing = False
-        self._fs_buttons: dict[int, QPushButton] = {}
+        self._fs_buttons: dict[int, LiquidGlassButton] = {}
         self._last_err_tier: int = -1
         self._last_ovr_zero: bool | None = None
         self._last_stream_on: bool | None = None
@@ -47,15 +45,35 @@ class SidebarWidget(QWidget):
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
+        root.setSpacing(8)
 
         self.recorder = RecorderTabWidget()
-        self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_control_tab(), "Kết nối")
-        self.tabs.addTab(self._build_dsp_tab(), "Xử lý phổ")
-        self.tabs.addTab(self.recorder, "Thu âm")
-        self.tabs.addTab(self._build_telemetry_tab(), "Chẩn đoán")
-        root.addWidget(self.tabs)
+        self.tabs = SmoothStackedWidget()
+
+        pages = [
+            ("Kết nối", self._build_control_tab(), 15),
+            ("Xử lý phổ", self._build_dsp_tab(), 18),
+            ("Thu âm", self.recorder, 14),
+            ("Chẩn đoán", self._build_telemetry_tab(), 18),
+        ]
+        self.segmented = LiquidSegmentedControl([(label, w) for label, _, w in pages])
+        self.segmented.currentChanged.connect(self.tabs.setCurrentIndex)
+        for _, widget, _ in pages:
+            self.tabs.addWidget(widget)
+
+        root.addWidget(self.segmented)
+
+        pane_card = QFrame(objectName="GlassPane")
+        pane_lay = QVBoxLayout(pane_card)
+        pane_lay.setContentsMargins(0, 0, 0, 0)
+        pane_lay.setSpacing(0)
+        pane_lay.addWidget(self.tabs)
+        root.addWidget(pane_card, stretch=1)
+
+        self.segmented.setCurrentIndex(0, animate=False)
+
+    def _select_tab(self, index: int) -> None:
+        self.segmented.setCurrentIndex(index, animate=True)
 
     def _build_control_tab(self) -> QWidget:
         w = QWidget()
@@ -78,15 +96,15 @@ class SidebarWidget(QWidget):
 
         row_conn = QHBoxLayout()
         row_conn.setSpacing(8)
-        btn_scan = QPushButton("Quét cổng")
+        btn_scan = LiquidGlassButton("Quét cổng")
         btn_scan.clicked.connect(self.refresh_ports)
-        self.btn_connect = QPushButton("Kết nối thiết bị", objectName="PrimaryBtn")
+        self.btn_connect = LiquidGlassButton("Kết nối thiết bị", variant="primary")
         self.btn_connect.clicked.connect(self._on_connect_click)
         row_conn.addWidget(btn_scan, stretch=2)
         row_conn.addWidget(self.btn_connect, stretch=3)
         lay.addLayout(row_conn)
 
-        self.btn_sim = QPushButton("Chạy mô phỏng (Demo)")
+        self.btn_sim = LiquidGlassButton("Chạy mô phỏng (Demo)")
         self.btn_sim.clicked.connect(self.sim_requested.emit)
         lay.addWidget(self.btn_sim)
 
@@ -96,11 +114,11 @@ class SidebarWidget(QWidget):
 
         lay.addWidget(QLabel("Lệnh phần cứng STM32", objectName="PanelTitle"))
 
-        self.btn_stream = QPushButton("Tạm dừng / Tiếp tục thu  [S]")
+        self.btn_stream = LiquidGlassButton("Tạm dừng / Tiếp tục thu  [S]")
         self.btn_stream.clicked.connect(lambda: self.cmd_requested.emit('S'))
         lay.addWidget(self.btn_stream)
 
-        self.btn_err = QPushButton("Bơm lỗi kiểm tra chẵn lẻ  [E]", objectName="DangerBtn")
+        self.btn_err = LiquidGlassButton("Bơm lỗi kiểm tra chẵn lẻ  [E]", variant="danger")
         self.btn_err.clicked.connect(lambda: self.cmd_requested.emit('E'))
         lay.addWidget(self.btn_err)
 
@@ -110,7 +128,7 @@ class SidebarWidget(QWidget):
         fs_row = QHBoxLayout()
         fs_row.setSpacing(8)
         for fs_val, lbl, cmd in [(10000, "10 kHz", '1'), (20000, "20 kHz", '2'), (40000, "40 kHz", '4')]:
-            b = QPushButton(lbl)
+            b = LiquidGlassButton(lbl)
             b.clicked.connect(lambda _, c=cmd: self.cmd_requested.emit(c))
             self._fs_buttons[fs_val] = b
             fs_row.addWidget(b)
@@ -154,7 +172,7 @@ class SidebarWidget(QWidget):
         hdr = QHBoxLayout()
         hdr.addWidget(QLabel("Độ nhạy & dải động phổ", objectName="PanelTitle"))
         hdr.addStretch()
-        btn_reset_dsp = QPushButton("Mặc định", objectName="CompactBtn")
+        btn_reset_dsp = LiquidGlassButton("Mặc định", variant="compact")
         btn_reset_dsp.clicked.connect(self._reset_dsp_defaults)
         hdr.addWidget(btn_reset_dsp)
         lay.addLayout(hdr)
@@ -276,7 +294,7 @@ class SidebarWidget(QWidget):
         self.lbl_fps = self._add_spec_row(rows_link, "Thông lượng", "0.0 FPS · 0.0 KB/s", with_rule=False)
         lay.addLayout(rows_link)
 
-        btn_rst = QPushButton("Đặt lại bộ đếm lỗi")
+        btn_rst = LiquidGlassButton("Đặt lại bộ đếm lỗi")
         btn_rst.clicked.connect(self.reset_stats_req.emit)
         lay.addWidget(btn_rst)
 
