@@ -82,36 +82,6 @@ static void set_sampling_rate(uint32_t fs_hz)
     }
 }
 
-void USART2_IRQHandler(void)
-{
-    uint32_t sr = USART2->SR;
-
-    if (sr & (USART_SR_RXNE_Msk | USART_SR_ORE_Msk | USART_SR_FE_Msk | USART_SR_NE_Msk | USART_SR_PE_Msk)) {
-        uint8_t cmd = (uint8_t)(USART2->DR & 0xFFUL);
-        if ((sr & (USART_SR_RXNE_Msk | USART_SR_FE_Msk | USART_SR_ORE_Msk)) == USART_SR_RXNE_Msk) {
-            switch (cmd) {
-                case 'S':
-                    toggle_stream_state();
-                    break;
-                case 'E':
-                    toggle_parity_error_inject();
-                    break;
-                case '1':
-                    set_sampling_rate(10000UL);
-                    break;
-                case '2':
-                    set_sampling_rate(20000UL);
-                    break;
-                case '4':
-                    set_sampling_rate(40000UL);
-                    break;
-                default:
-                    break;
-            }
-        }
-    }
-}
-
 void EXTI0_IRQHandler(void)
 {
     if (exti_isPending(BTN_EXTI_LINE)) {
@@ -122,6 +92,29 @@ void EXTI0_IRQHandler(void)
             s_last_btn_ms = now;
             s_btn_pressed = 1U;
         }
+    }
+}
+
+void app_handleCommand(uint8_t cmd)
+{
+    switch (cmd) {
+    case 'S':
+        toggle_stream_state();
+        break;
+    case 'E':
+        toggle_parity_error_inject();
+        break;
+    case '1':
+        set_sampling_rate(10000UL);
+        break;
+    case '2':
+        set_sampling_rate(20000UL);
+        break;
+    case '4':
+        set_sampling_rate(40000UL);
+        break;
+    default:
+        break;
     }
 }
 

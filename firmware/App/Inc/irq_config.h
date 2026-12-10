@@ -16,6 +16,8 @@ extern volatile uint16_t g_dmaOverrun_cnt;
 uint16_t app_getStatusFlags(void);
 uint16_t app_getCurrentFs(void);
 
+void app_handleCommand(uint8_t cmd);
+
 void app_processButtonEvent(void);
 
 #endif //STM32_BAREMETAL_IRQ_CONFIG_H

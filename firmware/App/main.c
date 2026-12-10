@@ -3,6 +3,7 @@
 #include "usart_utils.h"
 #include "rta_protocol.h"
 #include "gpio.h"
+#include "i2s_player.h"
 #include "systick.h"
 
 int main(void)
@@ -14,15 +15,27 @@ int main(void)
     {
         app_processButtonEvent();
 
-        audio_process();
+        i2s_player_task();
 
-        uint16_t flags = app_getStatusFlags();
+        if (!i2s_player_isPlaying())
+        {
+            audio_process();
+        }
+
         uint32_t blink_interval_ms = 1500U;
-
-        if (flags & RTA_FLAG_PARITY_ERR) {
-            blink_interval_ms = 100U;
-        } else if (flags & RTA_FLAG_STREAM_EN) {
-            blink_interval_ms = 500U;
+        if (i2s_player_isPlaying())
+        {
+            blink_interval_ms = 150U;       // dang phat am thanh
+        }
+        else
+        {
+            uint16_t flags = app_getStatusFlags();
+            if (flags & RTA_FLAG_PARITY_ERR) {  // dang thu loi parity
+                blink_interval_ms = 80U;
+            }
+            else if (flags & RTA_FLAG_STREAM_EN) {
+                blink_interval_ms = 500U;       // chay binh thuong
+            }
         }
 
         uint32_t now = systick_getTick();

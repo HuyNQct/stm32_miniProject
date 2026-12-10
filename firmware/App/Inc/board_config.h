@@ -16,6 +16,19 @@
 #define MIC_GPIO_PORT       GPIOA
 #define MIC_GPIO_PIN        0U
 
+// --- Simulated I2S ---
+#define I2S_SPI                 SPI1
+#define I2S_SPI_DMA_CHANNEL     DMA1_Channel(3)
+#define I2S_BCLK_PORT           GPIOA
+#define I2S_BCLK_PIN            5U
+#define I2S_DIN_PORT            GPIOA
+#define I2S_DIN_PIN             7U
+#define I2S_LRC_TIM             TIM1
+#define I2S_LRC_PORT            GPIOA
+#define I2S_LRC_PIN             8U
+#define I2S_ETR_PORT            GPIOA
+#define I2S_ETR_PIN             12U
+
 // --- Led ---
 #define LED_GPIO_PORT       GPIOC
 #define LED_GPIO_PIN        13U
@@ -26,9 +39,8 @@
 #define BTN_EXTI_LINE       0U
 
 // --- USART ---
-#define USART_TX            USART1
-#define USART_TX_BAUDRATE   921600UL
-#define USART_RX            USART2
-#define USART_RX_BAUDRATE   9600UL
+#define USART_DATA       USART1
+#define USART_BAUDRATE   921600UL
+
 
 #endif //STM32_BAREMETAL_BOARD_CONFIG_H

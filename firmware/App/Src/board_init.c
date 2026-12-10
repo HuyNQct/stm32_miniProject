@@ -7,6 +7,7 @@
 #include "usart.h"
 #include "dma.h"
 #include "adc.h"
+#include "i2s_player.h"
 #include "tim.h"
 #include "spi.h"
 
@@ -24,9 +25,10 @@ static void clocks_setup(void)
     rcc_periphClockEnable(RCC_Peri_DMA1);
     rcc_periphClockEnable(RCC_Peri_ADC1);
     rcc_periphClockEnable(RCC_Peri_TIM3);
+    rcc_periphClockEnable(RCC_Peri_TIM1);
 
-    rcc_periphClockEnable(RCC_Peri_USART1); // TX - PA9
-    rcc_periphClockEnable(RCC_Peri_USART2); // RX - PA3
+    rcc_periphClockEnable(RCC_Peri_SPI1);
+    rcc_periphClockEnable(RCC_Peri_USART1); // TX - PA9 & RX - PA10
 
     rcc_periphClockEnable(RCC_Peri_CRC);
 }
@@ -43,8 +45,9 @@ static void gpio_setup(void)
     // USART1 TX, PA9, alt pp out 50MHz
     gpio_setOutput(GPIOA, 9U, GPIO_MODE_OUT_50MHZ, GPIO_CNF_OUTPUT_ALT_PP);
 
-    // USART2 RX, PA3, float in
-    gpio_setInput(GPIOA, 3U, GPIO_CNF_INPUT_FLOATING);
+    // USART1 RX, PA10, pu/pd in
+    gpio_setInput(GPIOA, 10U, GPIO_CNF_INPUT_PULLUP_DOWN);
+    WRITE_REG(GPIOA->BSRR, 1UL << 10U);
 
     // Button pu/pd in
     gpio_setInput(BTN_GPIO_PORT, BTN_GPIO_PIN, GPIO_CNF_INPUT_PULLUP_DOWN);
@@ -53,15 +56,9 @@ static void gpio_setup(void)
 
 static void usartBaud_setup(void)
 {
-    // init TX: 9-bit + even parity
-    usart_init(USART1, rcc_getPCLK2Freq(), USART_TX_BAUDRATE);
-    SET_BIT(USART1->CR1, USART_CR1_M_Msk | USART_CR1_PCE_Msk);
-
-    usart_enableDMA(USART1, 1, 0);  // enable tx dma at DMA1_Channel 4
-
-    // init RX + interupt
-    usart_init(USART2, rcc_getPCLK1Freq(), USART_RX_BAUDRATE);
-    usart_enableRxInterrupt(USART2);
+    usart_init(USART_DATA, rcc_getPCLK2Freq(), USART_BAUDRATE);    // 8-N-1
+    SET_BIT(USART_DATA->CR1, USART_CR1_M_Msk | USART_CR1_PCE_Msk); // tx: 9-bit, parity enable
+    usart_enableDMA(USART_DATA, 1, 1);  // enable tx dma at DMA1_Channel 4x
 }
 
 static void audio_setup(void)
@@ -107,9 +104,6 @@ static void irq_setup(void)
     nvic_clearPendingIRQ(DMA1_Channel1_IRQn);
     nvic_enableIRQ(DMA1_Channel1_IRQn);
 
-    nvic_clearPendingIRQ(USART2_IRQn);
-    nvic_enableIRQ(USART2_IRQn);
-
     nvic_clearPendingIRQ(EXTI0_IRQn);
     nvic_enableIRQ(EXTI0_IRQn);
 }
@@ -122,4 +116,5 @@ void board_init(void)
     usartBaud_setup();
     irq_setup();
     audio_setup();
+    i2s_player_init();
 }
