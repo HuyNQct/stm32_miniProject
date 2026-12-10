@@ -9,7 +9,8 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from config import (
     FRAME_SIZE, SAMPLES_PER_FRAME, WIN_SIZE, WAVEFORM_BARS,
-    SYNC_BYTES, RTA_FLAG_STREAM_EN, RTA_FLAG_PARITY_ERR
+    SYNC_BYTES, RTA_FLAG_STREAM_EN, RTA_FLAG_PARITY_ERR,
+    I2S_MAGIC_PLAY, I2S_BYTE_RATE, I2S_CHUNK_BYTES, I2S_LEAD_BYTES, I2S_TAIL_WAIT_SEC,
 )
 from protocol import TelemetrySnapshot, stm32_hw_crc32, unpack_12bit_samples
 from dsp import ButterworthHPF2
@@ -17,16 +18,22 @@ from dsp import ButterworthHPF2
 
 class SerialWorker(QThread):
     status_msg = pyqtSignal(str)
+    playback_state_changed = pyqtSignal(bool)
+    playback_progress = pyqtSignal(float)
 
     def __init__(self):
         super().__init__()
         self._running = False
         self._sim_mode = False
         self._data_port_name = ""
-        self._cmd_port_name = ""
         self._ser_data: Optional[serial.Serial] = None
-        self._ser_cmd: Optional[serial.Serial] = None
         self._lock = threading.Lock()
+        self._tx_lock = threading.Lock()
+
+        self._tx_thread: Optional[threading.Thread] = None
+        self._tx_stop_event = threading.Event()
+        self._tx_playing = False
+        self._tx_progress = 0.0
 
         self._hpf = ButterworthHPF2(fc=18.0)
         self._ring_buf = np.zeros(WIN_SIZE, dtype=np.float64)
@@ -49,10 +56,14 @@ class SerialWorker(QThread):
         self.kbps = 0.0
         self._last_seq: Optional[int] = None
 
-    def configure(self, data_port: str, cmd_port: str, sim_mode: bool = False) -> None:
+    def configure(self, data_port: str, cmd_port: str = "", sim_mode: bool = False) -> None:
+        del cmd_port  # Hợp nhất TX/RX trên 1 cổng USART1 duy nhất
         self._data_port_name = data_port
-        self._cmd_port_name = cmd_port
         self._sim_mode = sim_mode
+
+    def is_tx_playing(self) -> bool:
+        with self._lock:
+            return self._tx_playing
 
     def reset_stats(self) -> None:
         with self._lock:
@@ -66,10 +77,12 @@ class SerialWorker(QThread):
         ac_clean, dc_est = self._hpf.process(raw_samples, fs)
         n = len(ac_clean)
 
+        # Biên độ tuyến tính AC chuẩn hóa về [0.0, 1.0] (MAX9814 max swing ~ 0.61 thang ADC)
         peak_lin = float(np.max(np.abs(ac_clean))) / 2048.0
         rms_lin = float(np.sqrt(np.mean(ac_clean ** 2))) / 2048.0
         rms_db = 20.0 * np.log10(max(rms_lin, 1e-6))
 
+        # Căn theo trần vật lý 0.62 của MAX9814, giảm nén gamma để không bị chạm nóc khi mở nhạc
         norm_peak = float(np.clip(max(0.0, peak_lin - 0.012) / 0.62, 0.0, 1.0) ** 0.85)
         norm_rms = float(np.clip(max(0.0, rms_lin - 0.008) / 0.58, 0.0, 1.0) ** 0.85)
 
@@ -85,8 +98,12 @@ class SerialWorker(QThread):
             self._dc_bias_raw = dc_est
             self._latest_rms_dbfs = rms_db
             self._has_data = True
-            
+
     def send_command(self, cmd_char: str) -> None:
+        if self.is_tx_playing():
+            self.status_msg.emit("Đang phát âm thanh I2S — tạm khóa lệnh cấu hình USART1.")
+            return
+
         if self._sim_mode:
             with self._lock:
                 if cmd_char == 'S':
@@ -102,17 +119,135 @@ class SerialWorker(QThread):
             self.status_msg.emit(f"[SIM] Đã gửi lệnh '{cmd_char}'")
             return
 
-        if self._ser_cmd and self._ser_cmd.is_open:
+        if self._ser_data and self._ser_data.is_open:
             try:
-                self._ser_cmd.write(cmd_char.encode('ascii'))
-                self.status_msg.emit(f"Đã gửi '{cmd_char}' -> {self._cmd_port_name}")
+                with self._tx_lock:
+                    self._ser_data.write(cmd_char.encode('ascii'))
+                self.status_msg.emit(f"Đã gửi '{cmd_char}' -> {self._data_port_name} (USART1)")
             except Exception as e:
-                self.status_msg.emit(f"Lỗi gửi RX: {e}")
+                self.status_msg.emit(f"Lỗi gửi lệnh USART1: {e}")
         else:
-            self.status_msg.emit("Chưa kết nối cổng CMD (9600 bps)!")
+            self.status_msg.emit("Chưa kết nối cổng USART1 (921600 8-E-1)!")
+
+    def play_audio_bytes(self, pcm_bytes: bytes) -> bool:
+        if not self._running:
+            self.status_msg.emit("Hãy kết nối cổng USART1 (hoặc bật Mô phỏng) trước khi phát.")
+            return False
+
+        even_len = len(pcm_bytes) & ~1
+        if even_len < 2:
+            self.status_msg.emit("Chưa có dữ liệu âm thanh để phát.")
+            return False
+
+        if self.is_tx_playing():
+            self.stop_audio_playback()
+
+        payload = pcm_bytes[:even_len]
+        self._tx_stop_event.clear()
+        with self._lock:
+            self._tx_playing = True
+            self._tx_progress = 0.0
+
+        self.playback_progress.emit(0.0)
+        self.playback_state_changed.emit(True)
+
+        self._tx_thread = threading.Thread(
+            target=self._tx_stream_worker,
+            args=(payload,),
+            daemon=True,
+        )
+        self._tx_thread.start()
+        return True
+
+    def stop_audio_playback(self) -> None:
+        self._tx_stop_event.set()
+        t = self._tx_thread
+        if t is not None and t.is_alive() and threading.current_thread() is not t:
+            t.join(timeout=0.6)
+        self._tx_thread = None
+
+    def _tx_stream_worker(self, payload: bytes) -> None:
+        total = len(payload)
+        aborted = False
+        tx_error = None
+        last_ui_emit = 0.0
+
+        try:
+            if not self._sim_mode:
+                if not (self._ser_data and self._ser_data.is_open):
+                    raise RuntimeError("Cổng USART1 đã đóng.")
+                with self._tx_lock:
+                    self._ser_data.write(I2S_MAGIC_PLAY)
+                self.status_msg.emit(
+                    f"Đang truyền I2S ({total / 1024.0:.1f} KB @ 35.16 kHz) -> {self._data_port_name}"
+                )
+            else:
+                self.status_msg.emit(
+                    f"[SIM] Đang mô phỏng phát I2S ({total / 1024.0:.1f} KB @ 35.16 kHz)..."
+                )
+
+            t0 = time.perf_counter()
+            offset = 0
+            mv = memoryview(payload)
+
+            while offset < total and self._running and not self._tx_stop_event.is_set():
+                now = time.perf_counter()
+                allowed = I2S_LEAD_BYTES + int((now - t0) * I2S_BYTE_RATE)
+
+                if offset < allowed:
+                    while offset < total and offset < allowed and self._running and not self._tx_stop_event.is_set():
+                        end = min(offset + I2S_CHUNK_BYTES, total)
+                        chunk = mv[offset:end]
+                        if not self._sim_mode:
+                            with self._tx_lock:
+                                self._ser_data.write(chunk)
+                        offset = end
+
+                    prog = float(offset) / float(total)
+                    with self._lock:
+                        self._tx_progress = prog
+                    if (now - last_ui_emit) >= 0.03:
+                        self.playback_progress.emit(prog)
+                        last_ui_emit = now
+                else:
+                    # Chờ theo tốc độ tiêu thụ của TIM1+SPI1 (70,312.5 B/s) để không tràn ring buffer 4096 B
+                    next_time = t0 + max(0.0, float(offset - I2S_LEAD_BYTES) / I2S_BYTE_RATE)
+                    wait_s = min(0.005, max(0.0005, next_time - now))
+                    time.sleep(wait_s)
+
+            aborted = self._tx_stop_event.is_set() or (not self._running)
+
+            if not self._sim_mode and self._running:
+                try:
+                    with self._tx_lock:
+                        if self._ser_data and self._ser_data.is_open:
+                            self._ser_data.flush()
+                except Exception:
+                    pass
+                # Chờ firmware chạm PLAY_IDLE_TIMEOUT (150 ms) để tự ngắt I2S và mở lại TIM3/ADC
+                time.sleep(I2S_TAIL_WAIT_SEC)
+
+        except Exception as e:
+            tx_error = str(e)
+        finally:
+            with self._lock:
+                self._tx_playing = False
+                self._tx_progress = 0.0
+            self.playback_progress.emit(0.0)
+            self.playback_state_changed.emit(False)
+
+            if tx_error:
+                self.status_msg.emit(f"Lỗi truyền âm thanh I2S: {tx_error}")
+            elif aborted:
+                self.status_msg.emit("Đã dừng phát I2S — STM32 quay lại thu phổ RTA.")
+            else:
+                prefix = "[SIM] " if self._sim_mode else ""
+                self.status_msg.emit(f"{prefix}Phát I2S hoàn tất — STM32 đã khôi phục thu phổ RTA.")
 
     def stop(self) -> None:
         self._running = False
+        self._tx_stop_event.set()
+        self.stop_audio_playback()
         self.wait(1000)
 
     def run(self) -> None:
@@ -124,6 +259,8 @@ class SerialWorker(QThread):
             self._env_peak.fill(0.0)
             self._env_rms.fill(0.0)
             self._has_data = False
+            self._tx_playing = False
+            self._tx_progress = 0.0
 
         if self._sim_mode:
             self._run_simulation()
@@ -136,32 +273,15 @@ class SerialWorker(QThread):
                 bytesize=serial.EIGHTBITS,
                 parity=serial.PARITY_EVEN,
                 stopbits=serial.STOPBITS_ONE,
-                timeout=0.01
+                timeout=0.01,
+                write_timeout=1.0,
             )
             self._ser_data.baudrate = 921600
             self._ser_data.reset_input_buffer()
         except Exception as e:
-            self.status_msg.emit(f"Lỗi mở DATA ({self._data_port_name}): {e}")
+            self.status_msg.emit(f"Lỗi mở USART1 ({self._data_port_name}): {e}")
             self._running = False
             return
-
-        if self._cmd_port_name and self._cmd_port_name != "(None)":
-            if self._cmd_port_name == self._data_port_name:
-                self.status_msg.emit("Cảnh báo: Không dùng chung 1 cổng cho DATA & CMD!")
-                self._ser_cmd = None
-            else:
-                try:
-                    self._ser_cmd = serial.Serial(
-                        port=self._cmd_port_name,
-                        baudrate=9600,
-                        bytesize=serial.EIGHTBITS,
-                        parity=serial.PARITY_NONE,
-                        stopbits=serial.STOPBITS_ONE,
-                        timeout=0.1
-                    )
-                except Exception as e:
-                    self.status_msg.emit(f"Cảnh báo cổng CMD: {e}")
-                    self._ser_cmd = None
 
         self.status_msg.emit(f"Đang thu: {self._data_port_name} @ 921600 8-E-1")
 
@@ -236,10 +356,9 @@ class SerialWorker(QThread):
                     bytes_in_sec = 0
                     t_stat = now
         finally:
+            self._tx_stop_event.set()
             if self._ser_data and self._ser_data.is_open:
                 self._ser_data.close()
-            if self._ser_cmd and self._ser_cmd.is_open:
-                self._ser_cmd.close()
             self.status_msg.emit("Đã ngắt kết nối.")
 
     def _run_simulation(self) -> None:
@@ -251,8 +370,9 @@ class SerialWorker(QThread):
             with self._lock:
                 fs = self.fs_hz
                 flags = self.status_flags
+                tx_playing = self._tx_playing
 
-            if not (flags & RTA_FLAG_STREAM_EN):
+            if tx_playing or not (flags & RTA_FLAG_STREAM_EN):
                 with self._lock:
                     self.fps = 0.0
                     self.kbps = 0.0
@@ -304,4 +424,6 @@ class SerialWorker(QThread):
                 resync_bytes=self.resync_bytes,
                 fps=self.fps,
                 kbps=self.kbps,
+                tx_playing=self._tx_playing,
+                tx_progress=self._tx_progress,
             )

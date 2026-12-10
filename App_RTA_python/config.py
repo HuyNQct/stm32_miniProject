@@ -7,6 +7,14 @@ SYNC_BYTES          = b'\xaa\x55'
 RTA_FLAG_STREAM_EN  = (1 << 0)
 RTA_FLAG_PARITY_ERR = (1 << 1)
 
+# --- Giao thức phát I2S giả lập (TIM1 + SPI1: 72 MHz / 64 / 32 = 35156.25 Hz) ---
+I2S_MAGIC_PLAY      = b'PLAY'
+I2S_SAMPLE_RATE     = 72_000_000.0 / 64.0 / 32.0  # 35156.25 Hz
+I2S_BYTE_RATE       = I2S_SAMPLE_RATE * 2.0       # 70312.5 B/s (16-bit mono PCM)
+I2S_CHUNK_BYTES     = 512                         # 256 samples = 7.28 ms/chunk
+I2S_LEAD_BYTES      = 1536                        # ~21.8 ms lead trong RX buffer 4096 B
+I2S_TAIL_WAIT_SEC   = 0.18                        # > PLAY_IDLE_TIMEOUT (150 ms)
+
 WIN_SIZE            = 4096
 FFT_SIZE            = 8192
 N_LOG_BINS          = 640
@@ -155,14 +163,14 @@ QTabBar {{
 QTabBar::tab {{
     background-color: #F2F7FB;
     color: {PALETTE["muted"]};
-    padding: 8px 14px;
-    margin-right: 4px;
+    padding: 7px 10px;
+    margin-right: 3px;
     margin-bottom: 1px;
     border: 1px solid #DDE7F0;
     border-top-left-radius: 7px;
     border-top-right-radius: 7px;
     border-bottom: 2px solid transparent;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
 }}
 

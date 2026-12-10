@@ -20,6 +20,8 @@ class TelemetrySnapshot:
     resync_bytes: int
     fps: float
     kbps: float
+    tx_playing: bool = False
+    tx_progress: float = 0.0
 
 
 def _build_stm32_crc32_table() -> tuple[int, ...]:

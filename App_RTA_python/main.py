@@ -20,6 +20,8 @@ def _ensure_qt_plugins_visible() -> None:
                 except OSError:
                     pass
 
+    if os.path.isdir(qt_plugins_root):
+        os.environ.setdefault("QT_PLUGIN_PATH", qt_plugins_root)
     platforms_path = os.path.join(qt_plugins_root, "platforms")
     if os.path.isdir(platforms_path):
         os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = platforms_path
