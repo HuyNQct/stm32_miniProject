@@ -32,50 +32,51 @@ GRID_LINES_FREQS = [
 
 SPECTROID_POS = [0.0, 0.16, 0.36, 0.56, 0.76, 0.90, 1.0]
 SPECTROID_COLORS = [
-    (246, 250, 253, 255),
-    (207, 234, 251, 255),
-    (56, 189, 248, 255),
-    (13, 148, 136, 255),
-    (245, 158, 11, 255),
-    (234, 88, 12, 255),
-    (185, 28, 28, 255),
+    (229, 235, 240, 255),
+    (189, 217, 236, 255),
+    (56, 156, 214, 255),
+    (14, 127, 120, 255),
+    (217, 130, 18, 255),
+    (201, 75, 20, 255),
+    (153, 27, 27, 255),
 ]
 
+# Bảng màu Nordic Mineral (dịu mắt, 92% trung tính mờ, 1 điểm nhấn slate-teal, không chói trắng)
 PALETTE = {
-    "bg": "#EFF5F9",
-    "surface": "#FFFFFF",
-    "surface_solid": "#FFFFFF",
-    "surface_alt": "#F1F6FA",
-    "surface_hover": "#E6EFF6",
-    "well": "#F8FBFD",
-    "hairline": "#D2DFEA",
-    "border_strong": "#BCCCD8",
-    "ink": "#12212B",
-    "muted": "#4F6270",
-    "dim": "#7B8E9C",
-    "accent": "#0A7A8F",
-    "accent_hover": "#086678",
-    "accent_soft": "#E1F3F7",
-    "accent_ink": "#FFFFFF",
-    "trace": "#0284C7",
-    "peak": "#D97706",
-    "ok": "#15803D",
-    "ok_bg": "#E7F7EE",
-    "ok_bd": "#A7DEC0",
-    "warn": "#B45309",
-    "warn_bg": "#FEF3DC",
-    "warn_bd": "#F3CE85",
-    "err": "#DC2626",
-    "err_bg": "#FEECEC",
-    "err_bd": "#F4B4B4",
+    "bg": "#DFE5EC",
+    "surface": "#ECEFF3",
+    "surface_solid": "#E9EEF3",
+    "surface_alt": "#E0E6ED",
+    "surface_hover": "#D5DEE8",
+    "well": "#E5EBF0",
+    "hairline": "#CBD4DE",
+    "border_strong": "#B6C3D0",
+    "ink": "#1B242C",
+    "muted": "#4E5D6B",
+    "dim": "#728190",
+    "accent": "#0E6E7D",
+    "accent_hover": "#0A5A67",
+    "accent_soft": "#D5E7EB",
+    "accent_ink": "#F2F6F8",
+    "trace": "#0B749B",
+    "peak": "#C2690A",
+    "ok": "#166534",
+    "ok_bg": "#DCECE2",
+    "ok_bd": "#A5CCB4",
+    "warn": "#9A4D09",
+    "warn_bg": "#F1E6D2",
+    "warn_bd": "#D8BC8E",
+    "err": "#B42323",
+    "err_bg": "#F0DFDF",
+    "err_bd": "#D6B0B0",
 }
 
-FONT_UI = "-apple-system, 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif"
-FONT_MONO = "'SF Mono', 'JetBrains Mono', 'IBM Plex Mono', 'Menlo', monospace"
+FONT_UI = "'.AppleSystemUIFont', 'Helvetica Neue'"
+FONT_MONO = "'Menlo', 'Courier New'"
 
 LIGHT_QSS = f"""
 QMainWindow {{
-    background-color: {PALETTE["bg"]};
+    background-color: transparent;
     color: {PALETTE["ink"]};
     font-family: {FONT_UI};
     font-size: 13px;
@@ -88,20 +89,48 @@ QWidget {{
     font-size: 13px;
 }}
 
+/* Thanh trên & khung chính kiểu Liquid Glass sương lạnh: trong mờ nhìn thấu kính nền, viền khúc xạ dịu mắt */
 QFrame#TopBar {{
-    background-color: {PALETTE["surface"]};
-    border: 1px solid {PALETTE["hairline"]};
-    border-radius: 10px;
+    background-color: qlineargradient(
+        x1:0, y1:0, x2:0, y2:1,
+        stop:0 rgba(238, 244, 249, 198),
+        stop:0.5 rgba(229, 236, 244, 184),
+        stop:1 rgba(220, 230, 240, 178)
+    );
+    border: 1px solid rgba(176, 194, 210, 175);
+    border-top: 1px solid rgba(255, 255, 255, 185);
+    border-bottom: 1px solid rgba(146, 166, 186, 165);
+    border-radius: 13px;
 }}
 
 QFrame#Card {{
-    background-color: {PALETTE["surface"]};
-    border: 1px solid {PALETTE["hairline"]};
-    border-radius: 10px;
+    background-color: qlineargradient(
+        x1:0, y1:0, x2:0, y2:1,
+        stop:0 rgba(238, 243, 248, 214),
+        stop:0.25 rgba(232, 238, 244, 206),
+        stop:1 rgba(225, 233, 241, 202)
+    );
+    border: 1px solid rgba(178, 195, 210, 178);
+    border-top: 1px solid rgba(255, 255, 255, 180);
+    border-bottom: 1px solid rgba(148, 168, 186, 165);
+    border-radius: 13px;
+}}
+
+QFrame#GlassPane {{
+    background-color: qlineargradient(
+        x1:0, y1:0, x2:0, y2:1,
+        stop:0 rgba(238, 244, 249, 196),
+        stop:0.45 rgba(230, 237, 244, 182),
+        stop:1 rgba(222, 231, 240, 176)
+    );
+    border: 1px solid rgba(176, 194, 210, 175);
+    border-top: 1px solid rgba(255, 255, 255, 185);
+    border-bottom: 1px solid rgba(146, 166, 186, 165);
+    border-radius: 13px;
 }}
 
 QFrame#Hairline {{
-    background-color: {PALETTE["hairline"]};
+    background-color: rgba(152, 172, 190, 130);
     border: none;
     max-height: 1px;
     min-height: 1px;
@@ -137,9 +166,10 @@ QLabel#MutedText {{
 }}
 
 QLabel#ReadoutChip {{
-    background-color: {PALETTE["well"]};
-    border: 1px solid {PALETTE["hairline"]};
-    border-radius: 5px;
+    background-color: rgba(226, 234, 242, 176);
+    border: 1px solid rgba(174, 192, 208, 165);
+    border-top: 1px solid rgba(255, 255, 255, 165);
+    border-radius: 7px;
     padding: 0px 8px;
     min-height: 24px;
     max-height: 24px;
@@ -149,125 +179,19 @@ QLabel#ReadoutChip {{
     font-weight: 500;
 }}
 
-QTabWidget::pane {{
-    border: 1px solid {PALETTE["hairline"]};
-    background-color: {PALETTE["surface"]};
-    border-radius: 10px;
-    top: -1px;
-}}
-
-QTabBar {{
-    background: transparent;
-}}
-
-QTabBar::tab {{
-    background-color: #F2F7FB;
-    color: {PALETTE["muted"]};
-    padding: 7px 10px;
-    margin-right: 3px;
-    margin-bottom: 1px;
-    border: 1px solid #DDE7F0;
-    border-top-left-radius: 7px;
-    border-top-right-radius: 7px;
-    border-bottom: 2px solid transparent;
-    font-size: 12px;
-    font-weight: 500;
-}}
-
-QTabBar::tab:hover {{
-    color: {PALETTE["ink"]};
-    background-color: #FFFFFF;
-}}
-
-QTabBar::tab:selected {{
-    color: {PALETTE["ink"]};
-    background-color: {PALETTE["surface"]};
-    border-color: {PALETTE["hairline"]};
-    border-bottom: 2px solid {PALETTE["accent"]};
-    font-weight: 600;
-}}
-
-QPushButton {{
-    background-color: {PALETTE["surface_solid"]};
-    color: {PALETTE["ink"]};
-    border: 1px solid {PALETTE["border_strong"]};
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 13px;
-    font-weight: 500;
-}}
-
-QPushButton:hover {{
-    background-color: {PALETTE["surface_hover"]};
-    border-color: {PALETTE["accent"]};
-}}
-
-QPushButton:pressed {{
-    background-color: {PALETTE["accent_soft"]};
-}}
-
-QPushButton:disabled {{
-    background-color: {PALETTE["surface_alt"]};
-    color: {PALETTE["dim"]};
-    border-color: {PALETTE["hairline"]};
-}}
-
-QPushButton#PrimaryBtn {{
-    background-color: {PALETTE["accent"]};
-    border: 1px solid {PALETTE["accent"]};
-    color: {PALETTE["accent_ink"]};
-    font-weight: 600;
-}}
-
-QPushButton#PrimaryBtn:hover {{
-    background-color: {PALETTE["accent_hover"]};
-    border-color: {PALETTE["accent_hover"]};
-}}
-
-QPushButton#PrimaryBtn:disabled {{
-    background-color: {PALETTE["surface_alt"]};
-    border-color: {PALETTE["hairline"]};
-    color: {PALETTE["dim"]};
-}}
-
-QPushButton#DangerBtn {{
-    background-color: {PALETTE["err_bg"]};
-    border: 1px solid {PALETTE["err_bd"]};
-    color: #B91C1C;
-}}
-
-QPushButton#DangerBtn:hover {{
-    background-color: #FCDADA;
-    border-color: {PALETTE["err"]};
-    color: #991B1B;
-}}
-
-QPushButton#CompactBtn {{
-    padding: 0px 10px;
-    min-height: 24px;
-    max-height: 24px;
-    font-size: 12px;
-    border-radius: 5px;
-}}
-
-QPushButton[active="true"] {{
-    background-color: {PALETTE["accent_soft"]};
-    border: 1px solid {PALETTE["accent"]};
-    color: {PALETTE["accent"]};
-    font-weight: 600;
-}}
-
 QComboBox {{
-    background-color: {PALETTE["surface_solid"]};
+    background-color: rgba(235, 241, 247, 195);
     color: {PALETTE["ink"]};
-    border: 1px solid {PALETTE["border_strong"]};
-    border-radius: 6px;
+    border: 1px solid rgba(164, 182, 198, 185);
+    border-top: 1px solid rgba(255, 255, 255, 175);
+    border-radius: 8px;
     padding: 6px 10px;
     font-family: {FONT_MONO};
     font-size: 12px;
 }}
 
 QComboBox:hover, QComboBox:focus {{
+    background-color: rgba(240, 245, 250, 215);
     border-color: {PALETTE["accent"]};
 }}
 
@@ -277,18 +201,18 @@ QComboBox::drop-down {{
 }}
 
 QComboBox QAbstractItemView {{
-    background-color: {PALETTE["surface_solid"]};
+    background-color: rgba(235, 241, 247, 242);
     color: {PALETTE["ink"]};
     border: 1px solid {PALETTE["border_strong"]};
     selection-background-color: {PALETTE["accent_soft"]};
-    selection-color: {PALETTE["accent"]};
+    selection-color: {PALETTE["accent_hover"]};
     outline: 0;
 }}
 
 QSlider::groove:horizontal {{
     border: none;
     height: 4px;
-    background-color: #DCE6EE;
+    background-color: rgba(172, 190, 206, 170);
     border-radius: 2px;
 }}
 
@@ -298,12 +222,12 @@ QSlider::sub-page:horizontal {{
 }}
 
 QSlider::add-page:horizontal {{
-    background-color: #DCE6EE;
+    background-color: rgba(172, 190, 206, 170);
     border-radius: 2px;
 }}
 
 QSlider::handle:horizontal {{
-    background-color: {PALETTE["surface_solid"]};
+    background-color: #EDF2F7;
     border: 2px solid {PALETTE["accent"]};
     width: 12px;
     height: 12px;
@@ -325,8 +249,8 @@ QCheckBox::indicator {{
     width: 15px;
     height: 15px;
     border-radius: 4px;
-    border: 1px solid {PALETTE["border_strong"]};
-    background-color: {PALETTE["surface_solid"]};
+    border: 1px solid rgba(154, 174, 192, 200);
+    background-color: rgba(234, 240, 246, 195);
 }}
 
 QCheckBox::indicator:hover {{
