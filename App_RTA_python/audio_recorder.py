@@ -64,13 +64,14 @@ class AudioRecorderEngine(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._pcm = np.zeros(0, dtype=np.int16)
-        self._rec_chunks: list[np.ndarray] = []
+        self._rec_buf = np.empty(MAX_RECORD_SAMPLES, dtype=np.int16)
         self._rec_samples = 0
 
         self._audio_source: QAudioSource | None = None
         self._source_io: QIODevice | None = None
         self._rec_fmt = QAudioFormat()
         self._is_recording = False
+        self._rec_source = "pc"
 
         self._audio_sink: QAudioSink | None = None
         self._preview_buf: QBuffer | None = None
@@ -88,6 +89,9 @@ class AudioRecorderEngine(QObject):
     def is_recording(self) -> bool:
         return self._is_recording
 
+    def is_stm32_recording(self) -> bool:
+        return self._is_recording and self._rec_source == "stm32"
+
     def is_previewing(self) -> bool:
         return self._is_previewing
 
@@ -99,6 +103,24 @@ class AudioRecorderEngine(QObject):
 
     def duration_sec(self) -> float:
         return float(len(self._pcm)) / I2S_SAMPLE_RATE
+
+    def start_stm32_recording(self) -> bool:
+        if self._is_recording:
+            return False
+        self.stop_pc_preview()
+        self._rec_source = "stm32"
+        self._rec_samples = 0
+        self._pcm = np.zeros(0, dtype=np.int16)
+        self._is_recording = True
+        self.recording_changed.emit(True)
+        self.clip_changed.emit(0.0, 0)
+        self.status_msg.emit("Đang thu âm từ Module Micro STM32 (ADC PA0 -> I2S 35.16 kHz)...")
+        return True
+
+    def feed_stm32_audio(self, samples_f: np.ndarray, fs_hz: int) -> None:
+        if not self._is_recording or self._rec_source != "stm32" or len(samples_f) == 0:
+            return
+        self._ingest_float_samples(samples_f, float(fs_hz))
 
     def start_recording(self, device_index: int = 0) -> bool:
         if self._is_recording:
@@ -127,7 +149,7 @@ class AudioRecorderEngine(QObject):
                 fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
 
         self._rec_fmt = fmt
-        self._rec_chunks = []
+        self._rec_source = "pc"
         self._rec_samples = 0
         self._pcm = np.zeros(0, dtype=np.int16)
 
@@ -151,15 +173,15 @@ class AudioRecorderEngine(QObject):
     def stop_recording(self) -> None:
         if not self._is_recording:
             return
-        self._on_audio_ready()
-        self._cleanup_source()
+        if self._rec_source == "pc":
+            self._on_audio_ready()
+            self._cleanup_source()
         self._is_recording = False
 
-        if self._rec_chunks:
-            self._pcm = np.concatenate(self._rec_chunks).astype(np.int16, copy=False)
+        if self._rec_samples > 0:
+            self._pcm = self._rec_buf[:self._rec_samples].copy()
         else:
             self._pcm = np.zeros(0, dtype=np.int16)
-        self._rec_chunks = []
 
         self.level_changed.emit(0.0, 0.0)
         self.recording_changed.emit(False)
@@ -183,19 +205,9 @@ class AudioRecorderEngine(QObject):
             self._audio_source.deleteLater()
             self._audio_source = None
 
-    def _on_audio_ready(self) -> None:
-        if self._source_io is None or not self._is_recording:
-            return
-        raw = bytes(self._source_io.readAll())
-        if not raw:
-            return
-
-        samples_f = _decode_pcm_bytes(raw, self._rec_fmt)
-        if len(samples_f) == 0:
-            return
-
-        if abs(self._rec_fmt.sampleRate() - I2S_SAMPLE_RATE) >= 2.0:
-            samples_f = _resample_to_i2s(samples_f, float(self._rec_fmt.sampleRate()))
+    def _ingest_float_samples(self, samples_f: np.ndarray, src_rate: float) -> None:
+        if abs(src_rate - I2S_SAMPLE_RATE) >= 2.0:
+            samples_f = _resample_to_i2s(samples_f, src_rate)
 
         rms = float(np.sqrt(np.mean(samples_f ** 2)))
         peak = float(np.max(np.abs(samples_f)))
@@ -210,15 +222,28 @@ class AudioRecorderEngine(QObject):
 
         if len(pcm_chunk) > remaining:
             pcm_chunk = pcm_chunk[:remaining]
-        self._rec_chunks.append(pcm_chunk)
-        self._rec_samples += len(pcm_chunk)
-        self.clip_changed.emit(self._rec_samples / I2S_SAMPLE_RATE, self._rec_samples)
+        n_chunk = len(pcm_chunk)
+        if n_chunk > 0:
+            self._rec_buf[self._rec_samples : self._rec_samples + n_chunk] = pcm_chunk
+            self._rec_samples += n_chunk
+            self.clip_changed.emit(self._rec_samples / I2S_SAMPLE_RATE, self._rec_samples)
+
+    def _on_audio_ready(self) -> None:
+        if self._source_io is None or not self._is_recording or self._rec_source != "pc":
+            return
+        raw = bytes(self._source_io.readAll())
+        if not raw:
+            return
+
+        samples_f = _decode_pcm_bytes(raw, self._rec_fmt)
+        if len(samples_f) == 0:
+            return
+        self._ingest_float_samples(samples_f, float(self._rec_fmt.sampleRate()))
 
     def clear(self) -> None:
         self.stop_recording()
         self.stop_pc_preview()
         self._pcm = np.zeros(0, dtype=np.int16)
-        self._rec_chunks = []
         self._rec_samples = 0
         self.level_changed.emit(0.0, 0.0)
         self.clip_changed.emit(0.0, 0)
@@ -319,9 +344,7 @@ class AudioRecorderEngine(QObject):
     def get_envelope(self, n_bars: int = 120) -> tuple[np.ndarray, np.ndarray]:
         """Trả về (peak, rms) chuẩn hóa [0..1] cho widget xem trước dạng sóng."""
         if self._is_recording:
-            if not self._rec_chunks:
-                return np.zeros(0, dtype=np.float32), np.zeros(0, dtype=np.float32)
-            src = np.concatenate(self._rec_chunks)
+            src = self._rec_buf[:self._rec_samples]
         else:
             src = self._pcm
 

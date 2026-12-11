@@ -26,7 +26,7 @@ class SidebarWidget(QWidget):
     sim_requested     = pyqtSignal()
     cmd_requested     = pyqtSignal(str)
     reset_stats_req   = pyqtSignal()
-    dsp_changed = pyqtSignal(float, float, float, float, float, bool, bool, bool)
+    dsp_changed = pyqtSignal(float, float, float, float, float, bool, bool, bool, bool)
 
     def __init__(self):
         super().__init__()
@@ -181,7 +181,7 @@ class SidebarWidget(QWidget):
             lay, "Khuếch đại đầu vào (Pre-amp)", "+0 dB", -18, 30, 0
         )
         self.val_tilt, self.sld_tilt = self._add_slider_block(
-            lay, "Bù nghiêng dải cao (Tilt)", "+1.0 dB/oct", 0, 60, 10
+            lay, "Bù nghiêng dải cao (Tilt)", "+0.0 dB/oct", 0, 60, 0
         )
         self.val_min, self.sld_min = self._add_slider_block(
             lay, "Sàn nhiễu (Waterfall floor)", "-85 dB", -115, -45, -85
@@ -211,6 +211,15 @@ class SidebarWidget(QWidget):
         self.chk_peak.setChecked(True)
         lay.addWidget(self.chk_peak)
 
+        self.btn_mic_comp = LiquidGlassButton("Bù đáp tuyến")
+        self.btn_mic_comp.setCheckable(True)
+        self.btn_mic_comp.setChecked(False)
+        self.btn_mic_comp.setToolTip(
+            "Nâng nhẹ dải Sub-bass (< 160 Hz) và dải siêu cao (> 7.5 kHz) bị suy hao trên module micro MAX9814"
+        )
+        self.btn_mic_comp.toggled.connect(self._on_mic_comp_toggled)
+        lay.addWidget(self.btn_mic_comp)
+
         for s in (self.sld_gain, self.sld_tilt, self.sld_min, self.sld_max, self.sld_smooth):
             s.valueChanged.connect(self._emit_dsp)
         self.chk_dual_res.toggled.connect(self._emit_dsp)
@@ -220,23 +229,31 @@ class SidebarWidget(QWidget):
         lay.addStretch()
         return w
 
+    def _on_mic_comp_toggled(self, checked: bool) -> None:
+        self.btn_mic_comp.set_active(checked, animate=True)
+        self._emit_dsp()
+
     def _reset_dsp_defaults(self) -> None:
         for w_ctrl in (
             self.sld_gain, self.sld_tilt, self.sld_min, self.sld_max,
-            self.sld_smooth, self.chk_dual_res, self.chk_a_weight, self.chk_peak
+            self.sld_smooth, self.chk_dual_res, self.chk_a_weight, self.chk_peak,
+            self.btn_mic_comp,
         ):
             w_ctrl.blockSignals(True)
         self.sld_gain.setValue(0)
-        self.sld_tilt.setValue(10)
+        self.sld_tilt.setValue(0)
         self.sld_min.setValue(-85)
         self.sld_max.setValue(-10)
         self.sld_smooth.setValue(18)
         self.chk_dual_res.setChecked(True)
         self.chk_a_weight.setChecked(False)
         self.chk_peak.setChecked(True)
+        self.btn_mic_comp.setChecked(False)
+        self.btn_mic_comp.set_active(False, animate=True)
         for w_ctrl in (
             self.sld_gain, self.sld_tilt, self.sld_min, self.sld_max,
-            self.sld_smooth, self.chk_dual_res, self.chk_a_weight, self.chk_peak
+            self.sld_smooth, self.chk_dual_res, self.chk_a_weight, self.chk_peak,
+            self.btn_mic_comp,
         ):
             w_ctrl.blockSignals(False)
         self._emit_dsp()
@@ -350,6 +367,7 @@ class SidebarWidget(QWidget):
             self.chk_a_weight.isChecked(),
             self.chk_peak.isChecked(),
             self.chk_dual_res.isChecked(),
+            self.btn_mic_comp.isChecked(),
         )
 
     def set_i2s_playing(self, playing: bool) -> None:

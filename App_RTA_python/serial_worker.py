@@ -35,6 +35,9 @@ class SerialWorker(QThread):
         self._tx_playing = False
         self._tx_progress = 0.0
 
+        self._stm32_rec_active = False
+        self._stm32_rec_chunks: list[tuple[np.ndarray, int]] = []
+
         self._hpf = ButterworthHPF2(fc=18.0)
         self._ring_buf = np.zeros(WIN_SIZE, dtype=np.float64)
         self._env_peak = np.zeros(WAVEFORM_BARS, dtype=np.float32)
@@ -64,6 +67,19 @@ class SerialWorker(QThread):
     def is_tx_playing(self) -> bool:
         with self._lock:
             return self._tx_playing
+
+    def set_stm32_recording(self, active: bool) -> None:
+        with self._lock:
+            self._stm32_rec_active = bool(active)
+            self._stm32_rec_chunks.clear()
+
+    def drain_stm32_recording(self) -> list[tuple[np.ndarray, int]]:
+        with self._lock:
+            if not self._stm32_rec_chunks:
+                return []
+            out = self._stm32_rec_chunks
+            self._stm32_rec_chunks = []
+            return out
 
     def reset_stats(self) -> None:
         with self._lock:
@@ -98,6 +114,8 @@ class SerialWorker(QThread):
             self._dc_bias_raw = dc_est
             self._latest_rms_dbfs = rms_db
             self._has_data = True
+            if self._stm32_rec_active and len(self._stm32_rec_chunks) < 256:
+                self._stm32_rec_chunks.append((ac_clean.astype(np.float32) * (1.0 / 2048.0), fs))
 
     def send_command(self, cmd_char: str) -> None:
         if self.is_tx_playing():
@@ -406,12 +424,13 @@ class SerialWorker(QThread):
                 self.fps = fs / SAMPLES_PER_FRAME
                 self.kbps = (self.fps * FRAME_SIZE) / 1024.0
 
-    def get_snapshot(self) -> TelemetrySnapshot:
+    def get_snapshot(self, last_frame_id: int = -1) -> TelemetrySnapshot:
         with self._lock:
+            has_new_frame = self._has_data and (self.good_frames != last_frame_id)
             return TelemetrySnapshot(
-                win_samples=self._ring_buf.copy() if self._has_data else None,
-                env_peak=self._env_peak.copy(),
-                env_rms=self._env_rms.copy(),
+                win_samples=self._ring_buf.copy() if has_new_frame else None,
+                env_peak=self._env_peak.copy() if has_new_frame else None,
+                env_rms=self._env_rms.copy() if has_new_frame else None,
                 dc_bias_raw=self._dc_bias_raw,
                 latest_rms_dbfs=self._latest_rms_dbfs,
                 fs_hz=self.fs_hz,

@@ -21,10 +21,11 @@ class SpectrumWidget(QFrame):
         self.min_db = -85.0
         self.max_db = -10.0
         self.preamp_db = 0.0
-        self.tilt_db_oct = 1.0
+        self.tilt_db_oct = 0.0
         self.use_a_weight = False
         self.show_peak_hold = True
         self.use_dual_res = True
+        self.use_mic_comp = False
         self.is_frozen = False
 
         self.x_bins = np.arange(N_LOG_BINS, dtype=np.float64)
@@ -202,8 +203,9 @@ class SpectrumWidget(QFrame):
 
     def _update_mode_label(self) -> None:
         fft_str = "Dual-FFT" if self.use_dual_res else "Single-FFT"
+        comp_str = " · Bù đáp tuyến" if self.use_mic_comp else ""
         weight_str = " · A-Weight" if self.use_a_weight else ""
-        self.lbl_mode.setText(f"·  {fft_str}{weight_str}")
+        self.lbl_mode.setText(f"·  {fft_str}{comp_str}{weight_str}")
 
     def apply_dsp_settings(
         self,
@@ -215,6 +217,7 @@ class SpectrumWidget(QFrame):
         a_weight: bool,
         peak_hold: bool,
         dual_res: bool = True,
+        mic_comp: bool = False,
     ) -> None:
         self.preamp_db = preamp_db
         self.min_db = min_db
@@ -223,6 +226,7 @@ class SpectrumWidget(QFrame):
         self.use_a_weight = a_weight
         self.show_peak_hold = peak_hold
         self.use_dual_res = dual_res
+        self.use_mic_comp = mic_comp
         self.processor.set_smoothing(smooth_sigma)
 
         self.spec_plot.setYRange(self.min_db, self.max_db, padding=0)
@@ -281,7 +285,8 @@ class SpectrumWidget(QFrame):
             return
 
         raw_db = self.processor.compute_log_spectrum(
-            samples, fs_hz, self.preamp_db, self.tilt_db_oct, self.use_a_weight, self.min_db, self.use_dual_res
+            samples, fs_hz, self.preamp_db, self.tilt_db_oct, self.use_a_weight,
+            self.min_db, self.use_dual_res, self.use_mic_comp
         )
         clipped = np.clip(raw_db, self.min_db, self.max_db)
         self._target_db = clipped
@@ -315,9 +320,9 @@ class SpectrumWidget(QFrame):
 
         span = max(self.max_db - self.min_db, 10.0)
         norm_spec = np.clip((self.spec_smooth - self.min_db) / span, 0.0, 1.0)
-        bass_e = float(np.percentile(norm_spec[self._bass_mask], 88))
-        mid_e = float(np.percentile(norm_spec[self._mid_mask], 88))
-        high_e = float(np.percentile(norm_spec[self._high_mask], 88))
+        bass_e = min(1.0, float(np.mean(norm_spec[self._bass_mask])) * 1.4)
+        mid_e = min(1.0, float(np.mean(norm_spec[self._mid_mask])) * 1.4)
+        high_e = min(1.0, float(np.mean(norm_spec[self._high_mask])) * 1.4)
         self.band_energy = (bass_e, mid_e, high_e)
 
         self.spec_curve.setData(self.x_bins, self.spec_smooth)

@@ -1,4 +1,5 @@
 import sys
+import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import Qt, QThread, QTimer, QVariantAnimation, QEasingCurve
 from PyQt6.QtGui import QKeySequence, QShortcut, QGuiApplication
@@ -35,6 +36,7 @@ class MainWindow(QMainWindow):
         self._is_sim = False
         self._last_state_key = ""
         self._last_good_frames = -1
+        self._last_rms_norm = 0.0
         self._telemetry_div = 0
         self._sidebar_open = True
         self._sidebar_width = 364
@@ -139,6 +141,7 @@ class MainWindow(QMainWindow):
 
         self.sidebar.recorder.play_stm32_requested.connect(self.worker.play_audio_bytes)
         self.sidebar.recorder.stop_stm32_requested.connect(self.worker.stop_audio_playback)
+        self.sidebar.recorder.stm32_rec_toggled.connect(self.worker.set_stm32_recording)
         self.sidebar.recorder.status_msg.connect(self._on_status)
         self.worker.playback_state_changed.connect(self.sidebar.set_i2s_playing)
         self.worker.playback_progress.connect(self.sidebar.recorder.set_stm32_progress)
@@ -183,8 +186,29 @@ class MainWindow(QMainWindow):
             self.sidebar.setFixedWidth(self._sidebar_width)
         self.ambient.invalidate_mask()
 
+    def _flush_stm32_rec_chunks(self) -> None:
+        chunks = self.worker.drain_stm32_recording()
+        if not chunks:
+            return
+        rec_engine = self.sidebar.recorder.engine
+        cur_fs = chunks[0][1]
+        group = [chunks[0][0]]
+        for arr, fs_c in chunks[1:]:
+            if fs_c == cur_fs:
+                group.append(arr)
+            else:
+                merged = group[0] if len(group) == 1 else np.concatenate(group)
+                rec_engine.feed_stm32_audio(merged, cur_fs)
+                cur_fs = fs_c
+                group = [arr]
+        merged = group[0] if len(group) == 1 else np.concatenate(group)
+        rec_engine.feed_stm32_audio(merged, cur_fs)
+
     def _toggle_connect(self, data_port: str) -> None:
         if self.worker.isRunning():
+            if self.sidebar.recorder.engine.is_stm32_recording():
+                self._flush_stm32_rec_chunks()
+                self.sidebar.recorder.engine.stop_recording()
             self.worker.stop()
             self.sidebar.set_connection_state(False, False)
         else:
@@ -193,17 +217,22 @@ class MainWindow(QMainWindow):
                 return
             self._is_sim = False
             self._last_good_frames = -1
+            self._last_rms_norm = 0.0
             self.worker.configure(data_port, sim_mode=False)
             self.worker.start(QThread.Priority.HighestPriority)
             self.sidebar.set_connection_state(True, False)
 
     def _toggle_sim(self) -> None:
         if self.worker.isRunning():
+            if self.sidebar.recorder.engine.is_stm32_recording():
+                self._flush_stm32_rec_chunks()
+                self.sidebar.recorder.engine.stop_recording()
             self.worker.stop()
             self.sidebar.set_connection_state(False, False)
         else:
             self._is_sim = True
             self._last_good_frames = -1
+            self._last_rms_norm = 0.0
             self.worker.configure("", sim_mode=True)
             self.worker.start(QThread.Priority.HighPriority)
             self.sidebar.set_connection_state(True, True)
@@ -216,7 +245,7 @@ class MainWindow(QMainWindow):
         self.lbl_status.setText(msg)
 
     def _on_tick(self) -> None:
-        snap = self.worker.get_snapshot()
+        snap = self.worker.get_snapshot(self._last_good_frames)
 
         running = self.worker.isRunning()
         stream_active = False
@@ -264,16 +293,22 @@ class MainWindow(QMainWindow):
             self.chip_dma.setText(f"DMA Ovr  {snap.dma_overrun}")
             self.chip_fps.setText(f"Rate  {snap.fps:4.1f} FPS")
 
-        rms_norm = 0.0
-        if snap.win_samples is not None:
-            rms_norm = float(snap.env_rms[-1]) if len(snap.env_rms) > 0 else 0.0
-            if snap.good_frames != self._last_good_frames:
-                self._last_good_frames = snap.good_frames
-                self.spectrum.update_spectrum(snap.win_samples, snap.fs_hz, snap.good_frames)
-                self.waveform.update_waveform(snap.env_peak, snap.env_rms, snap.latest_rms_dbfs, snap.dc_bias_raw)
-            elif stream_active:
-                self.spectrum.step_animation()
+        if self.sidebar.recorder.engine.is_stm32_recording():
+            if not running:
+                self._flush_stm32_rec_chunks()
+                self.sidebar.recorder.engine.stop_recording()
+            else:
+                self._flush_stm32_rec_chunks()
 
+        if snap.win_samples is not None and snap.env_peak is not None and snap.env_rms is not None:
+            self._last_rms_norm = float(snap.env_rms[-1]) if len(snap.env_rms) > 0 else 0.0
+            self._last_good_frames = snap.good_frames
+            self.spectrum.update_spectrum(snap.win_samples, snap.fs_hz, snap.good_frames)
+            self.waveform.update_waveform(snap.env_peak, snap.env_rms, snap.latest_rms_dbfs, snap.dc_bias_raw)
+        elif stream_active:
+            self.spectrum.step_animation()
+
+        rms_norm = self._last_rms_norm if stream_active else 0.0
         bass_e, mid_e, high_e = self.spectrum.band_energy
         self.ambient.update_environment(rms_norm, bass_e, mid_e, high_e, active=stream_active)
 

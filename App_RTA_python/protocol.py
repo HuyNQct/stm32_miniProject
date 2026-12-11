@@ -1,13 +1,14 @@
 from dataclasses import dataclass
 from typing import Optional
+import zlib
 import numpy as np
 
 
 @dataclass
 class TelemetrySnapshot:
     win_samples: Optional[np.ndarray]
-    env_peak: np.ndarray
-    env_rms: np.ndarray
+    env_peak: Optional[np.ndarray]
+    env_rms: Optional[np.ndarray]
     dc_bias_raw: float
     latest_rms_dbfs: float
     fs_hz: int
@@ -38,13 +39,18 @@ def _build_stm32_crc32_table() -> tuple[int, ...]:
 CRC32_TABLE = _build_stm32_crc32_table()
 
 
+_BITREV_BYTES = bytes(int(f"{i:08b}"[::-1], 2) for i in range(256))
+
 def stm32_hw_crc32(data_784b: bytes) -> int:
     swapped = np.frombuffer(data_784b, dtype='<u4').byteswap().tobytes()
-    crc = 0xFFFFFFFF
-    table = CRC32_TABLE
-    for b in swapped:
-        crc = ((crc << 8) ^ table[((crc >> 24) ^ b) & 0xFF]) & 0xFFFFFFFF
-    return crc
+    crc = zlib.crc32(swapped.translate(_BITREV_BYTES)) ^ 0xFFFFFFFF
+    b = _BITREV_BYTES
+    return (
+            (b[crc & 0xFF] << 24)
+            | (b[(crc >> 8) & 0xFF] << 16)
+            | (b[(crc >> 16) & 0xFF] << 8)
+            | b[(crc >> 24) & 0xFF]
+    )
 
 
 def unpack_12bit_samples(packed_bytes: bytes) -> np.ndarray:

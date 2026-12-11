@@ -161,10 +161,14 @@ class AmbientCanvasWidget(QWidget):
         self._high = 0.12 * target_h + 0.88 * self._high
 
         self._phase += 0.010 + self._energy * 0.018
-        self._frame_div = (self._frame_div + 1) & 1
-        if self._frame_div == 0:
-            self._render_glow_buffer()
-            self._update_ambient_only()
+        self._frame_div = (self._frame_div + 1) & 7
+        if (not active) and (self._energy < 0.002) and (abs(vis_diff) < 0.005):
+            if self._frame_div != 0:
+                return
+        elif (self._frame_div & 1) != 0:
+            return
+        self._render_glow_buffer()
+        self._update_ambient_only()
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)

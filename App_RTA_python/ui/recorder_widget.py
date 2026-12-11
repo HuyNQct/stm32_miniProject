@@ -128,10 +128,13 @@ class ClipWaveformWidget(QWidget):
 
 
 class RecorderTabWidget(QWidget):
-    """Tab Thu âm PC & Phát lại qua STM32 (TIM1 + SPI1 giả lập I2S -> MAX98375)."""
+    """Tab Thu âm (Module Micro STM32 / Micro PC) & Phát lại qua STM32 (TIM1 + SPI1 I2S -> MAX98357)."""
+
+    STM32_MIC_LABEL = "Module Micro STM32 (ADC PA0)"
 
     play_stm32_requested = pyqtSignal(bytes)
     stop_stm32_requested = pyqtSignal()
+    stm32_rec_toggled = pyqtSignal(bool)
     status_msg = pyqtSignal(str)
 
     def __init__(self, parent=None):
@@ -159,13 +162,14 @@ class RecorderTabWidget(QWidget):
         hdr.addWidget(self.lbl_badge)
         lay.addLayout(hdr)
 
-        # Chọn thiết bị micro PC
+        # Chọn nguồn micro (Module STM32 ADC PA0 hoặc Micro PC)
         mic_col = QVBoxLayout()
         mic_col.setSpacing(4)
-        mic_col.addWidget(QLabel("Micro đầu vào (PC)", objectName="SectionTitle"))
+        mic_col.addWidget(QLabel("Nguồn thu âm (Micro)", objectName="SectionTitle"))
         mic_row = QHBoxLayout()
         mic_row.setSpacing(6)
         self.cb_mic = QComboBox()
+        self.cb_mic.currentIndexChanged.connect(lambda _: self._sync_ui_states())
         mic_row.addWidget(self.cb_mic, stretch=1)
         self.btn_scan_mic = LiquidGlassButton("Quét", variant="compact")
         self.btn_scan_mic.clicked.connect(self.refresh_microphones)
@@ -270,22 +274,27 @@ class RecorderTabWidget(QWidget):
 
     def refresh_microphones(self) -> None:
         prev = self.cb_mic.currentText()
+        self.cb_mic.blockSignals(True)
         self.cb_mic.clear()
-        devs = self.engine.list_input_devices()
-        if not devs:
-            self.cb_mic.addItem("(Không có Micro)")
-            return
-        for d in devs:
-            self.cb_mic.addItem(d)
+        self.cb_mic.addItem(self.STM32_MIC_LABEL, ("stm32", -1))
+        for i, d in enumerate(self.engine.list_input_devices()):
+            self.cb_mic.addItem(f"PC: {d}", ("pc", i))
         idx = self.cb_mic.findText(prev)
         if idx >= 0:
             self.cb_mic.setCurrentIndex(idx)
+        else:
+            self.cb_mic.setCurrentIndex(0)
+        self.cb_mic.blockSignals(False)
+        self._sync_ui_states()
 
     def set_connection_state(self, running: bool) -> None:
         self._conn_running = running
-        if not running and self._stm32_playing:
-            self._stm32_playing = False
-            self.clip_wave.set_playback(False, 0.0)
+        if not running:
+            if self.engine.is_stm32_recording():
+                self.engine.stop_recording()
+            if self._stm32_playing:
+                self._stm32_playing = False
+                self.clip_wave.set_playback(False, 0.0)
         self._sync_ui_states()
 
     def set_stm32_playing(self, playing: bool) -> None:
@@ -322,7 +331,7 @@ class RecorderTabWidget(QWidget):
             self.btn_record.set_variant("danger")
             self.btn_record.set_active(False)
 
-        can_record = (not stm_play) and (self.cb_mic.currentText() != "(Không có Micro)")
+        can_record = (not stm_play) and (self.cb_mic.count() > 0)
         self.btn_record.setEnabled(can_record)
         self.cb_mic.setEnabled(not rec and not stm_play)
         self.btn_scan_mic.setEnabled(not rec and not stm_play)
@@ -356,6 +365,7 @@ class RecorderTabWidget(QWidget):
 
     def _on_recording_changed(self, recording: bool) -> None:
         if not recording:
+            self.stm32_rec_toggled.emit(False)
             self.clip_wave.set_vu(0.0, 0.0, False)
         self._sync_ui_states()
 
@@ -366,8 +376,21 @@ class RecorderTabWidget(QWidget):
     def _on_record_click(self) -> None:
         if self.engine.is_recording():
             self.engine.stop_recording()
+            return
+
+        src = self.cb_mic.currentData()
+        if isinstance(src, tuple) and src[0] == "stm32":
+            if not self._conn_running:
+                self.status_msg.emit(
+                    "Hãy kết nối STM32 (tab Kết nối) trước khi thu từ Module Micro STM32."
+                )
+                return
+            self.stm32_rec_toggled.emit(True)
+            self.engine.start_stm32_recording()
+        elif isinstance(src, tuple) and src[0] == "pc":
+            self.engine.start_recording(int(src[1]))
         else:
-            self.engine.start_recording(self.cb_mic.currentIndex())
+            self.engine.start_recording(0)
 
     def _on_preview_click(self) -> None:
         if self.engine.is_previewing():

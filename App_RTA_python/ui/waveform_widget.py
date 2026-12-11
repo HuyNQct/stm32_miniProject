@@ -12,8 +12,8 @@ class _EnvelopeCanvas(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
-        self._peak = np.full(WAVEFORM_BARS, 0.014, dtype=np.float32)
-        self._rms = np.full(WAVEFORM_BARS, 0.011, dtype=np.float32)
+        self._peak: list[float] = [0.014] * WAVEFORM_BARS
+        self._rms: list[float] = [0.011] * WAVEFORM_BARS
 
         self._bg_color = QColor(PALETTE["well"])
         self._border_pen = QPen(QColor(PALETTE["hairline"]), 1.0)
@@ -23,8 +23,8 @@ class _EnvelopeCanvas(QWidget):
         self._rms_brush = QBrush(QColor(14, 110, 125, 215))
 
     def set_levels(self, env_peak: np.ndarray, env_rms: np.ndarray) -> None:
-        self._peak = np.maximum(env_peak, 0.014)
-        self._rms = np.maximum(env_rms, 0.011)
+        self._peak = np.maximum(env_peak, 0.014).tolist()
+        self._rms = np.maximum(env_rms, 0.011).tolist()
         self.update()
 
     def paintEvent(self, event) -> None:
@@ -63,15 +63,15 @@ class _EnvelopeCanvas(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
 
             p.setBrush(self._peak_brush)
-            for i in range(n):
+            for i, p_val in enumerate(self._peak):
                 cx = pad_x + (i + 0.5) * step
-                ph = float(self._peak[i]) * half_h
+                ph = p_val * half_h
                 p.drawRect(QRectF(cx - half_bw, mid_y - ph, bar_w, 2.0 * ph))
 
             p.setBrush(self._rms_brush)
-            for i in range(n):
+            for i, r_val in enumerate(self._rms):
                 cx = pad_x + (i + 0.5) * step
-                rh = float(self._rms[i]) * half_h
+                rh = r_val * half_h
                 p.drawRect(QRectF(cx - half_bw, mid_y - rh, bar_w, 2.0 * rh))
 
         p.end()
