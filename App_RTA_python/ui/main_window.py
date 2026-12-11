@@ -142,6 +142,7 @@ class MainWindow(QMainWindow):
         self.sidebar.recorder.status_msg.connect(self._on_status)
         self.worker.playback_state_changed.connect(self.sidebar.set_i2s_playing)
         self.worker.playback_progress.connect(self.sidebar.recorder.set_stm32_progress)
+        self.worker.finished.connect(self._on_worker_finished)
 
     def _on_dsp_changed(self, *args) -> None:
         self.spectrum.apply_dsp_settings(*args)
@@ -206,6 +207,10 @@ class MainWindow(QMainWindow):
             self.worker.configure("", sim_mode=True)
             self.worker.start(QThread.Priority.HighPriority)
             self.sidebar.set_connection_state(True, True)
+
+    def _on_worker_finished(self) -> None:
+        self._is_sim = False
+        self.sidebar.set_connection_state(False, False)
 
     def _on_status(self, msg: str) -> None:
         self.lbl_status.setText(msg)

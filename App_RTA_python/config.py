@@ -71,8 +71,8 @@ PALETTE = {
     "err_bd": "#D6B0B0",
 }
 
-FONT_UI = "'.AppleSystemUIFont', 'Helvetica Neue'"
-FONT_MONO = "'Menlo', 'Courier New'"
+FONT_UI = "'.AppleSystemUIFont', 'Helvetica Neue', 'Segoe UI', 'Ubuntu', sans-serif"
+FONT_MONO = "'Menlo', 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace"
 
 LIGHT_QSS = f"""
 QMainWindow {{
