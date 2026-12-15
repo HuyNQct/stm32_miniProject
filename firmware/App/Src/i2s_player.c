@@ -56,8 +56,7 @@ static void fill_i2s_half(uint8_t half_idx)
         if (i < avail_samples) {
             uint16_t lo = rx_popByte();
             uint16_t hi = rx_popByte();
-            int16_t sample = (int16_t)(lo | (hi << 8U));
-            word = (uint16_t)(sample >> 1); // Bù trễ 1 BCLK chuẩn Philips I2S
+            word = (uint16_t)(lo | (hi << 8U));
         }
         dst[i * 2U]      = word; // Left
         dst[i * 2U + 1U] = word; // Right
@@ -99,7 +98,7 @@ static void i2s_hardware_start(void)
     tim_configExtClock(TIM1, &tim1_ext_clk);
 
     tim_generateUpdate(TIM1);
-    tim_setCounter(TIM1, 31U);
+    tim_setCounter(TIM1, 1U);
     tim_setMainOutput(TIM1, 1U);
     tim_enable(TIM1);
 

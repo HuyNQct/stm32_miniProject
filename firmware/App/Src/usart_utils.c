@@ -37,7 +37,6 @@ void audio_process(void)
 {
     int8_t half = g_readyHalf_idx;
     if (half < 0) return;
-    g_readyHalf_idx = -1;
 
     const volatile uint16_t *src = g_adc_buf + (uint32_t)half*AUDIO_HALF_BUF_LEN;
     RTA_Frame *frm = &s_tx_frames[s_tx_buf_idx];
@@ -55,4 +54,5 @@ void audio_process(void)
 
     usart1_sendFrame(frm);
     s_tx_buf_idx ^= 1U;
+    g_readyHalf_idx = -1;
 }
