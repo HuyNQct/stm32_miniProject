@@ -5,6 +5,9 @@
 
 #define GEN_MASK(WIDTH, POS)        (((1UL << (WIDTH)) - 1UL) << (POS))
 
+// ============================
+// BIT OPERATION
+// ============================
 #define SET_BIT(REG, BIT)           ((REG |= (BIT)))
 #define CLEAR_BIT(REG, BIT)         ((REG &= ~(BIT)))
 #define READ_BIT(REG, BIT)          ((REG & (BIT)))
@@ -12,7 +15,6 @@
 #define WRITE_REG(REG, VAL)         ((REG) = (VAL))
 #define READ_REG(REG)               ((REG))
 #define MODIFY_REG(REG, CLEARMASK, SETMASK)     WRITE_REG((REG), (((READ_REG(REG)) & (~(CLEARMASK))) | (SETMASK)))
-
 
 // ============================
 // BASE ADDRESS
