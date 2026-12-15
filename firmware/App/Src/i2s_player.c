@@ -19,7 +19,6 @@ static volatile uint8_t  s_rx_pcm_buf[RX_PCM_BUF_SIZE];
 static uint16_t          s_rx_rd_idx = 0U;
 
 static uint16_t          s_i2s_buf[I2S_FULL_FRAMES];
-static volatile int8_t   s_i2s_need_half = -1;
 static uint8_t           s_is_playing    = 0U;
 static uint32_t          s_last_rx_ms    = 0U;
 static uint8_t           s_magic_state   = 0U;
@@ -70,7 +69,7 @@ static void i2s_hardware_start(void)
     for (uint16_t i = 0U; i < I2S_FULL_FRAMES; i++) {
         s_i2s_buf[i] = 0U;
     }
-    s_i2s_need_half = -1;
+    g_i2s_need_half = -1;
 
     TIM_BaseConfig tim1_base = {
         .psc  = 0U,
@@ -155,19 +154,6 @@ static void i2s_hardware_stop(void)
     }
 }
 
-void DMA1_Channel3_IRQHandler(void)
-{
-    uint32_t isr = DMA1->ISR;
-    if (isr & DMA_FLAG_HTIF_Msk(3U)) {
-        dma_clearFlag(DMA1, 3U, DMA_FLAG_HTIF_Msk(3U));
-        s_i2s_need_half = 0;
-    }
-    if (isr & DMA_FLAG_TCIF_Msk(3U)) {
-        dma_clearFlag(DMA1, 3U, DMA_FLAG_TCIF_Msk(3U));
-        s_i2s_need_half = 1;
-    }
-}
-
 void i2s_player_init(void)
 {
     gpio_setOutput(GPIOA, 5U, GPIO_MODE_OUT_50MHZ, GPIO_CNF_OUTPUT_ALT_PP);
@@ -228,9 +214,9 @@ void i2s_player_task(void)
         return;
     }
 
-    int8_t half = s_i2s_need_half;
+    int8_t half = g_i2s_need_half;
     if (half >= 0) {
-        s_i2s_need_half = -1;
+        g_i2s_need_half = -1;
         fill_i2s_half((uint8_t)half);
     }
 

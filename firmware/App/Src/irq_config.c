@@ -10,6 +10,7 @@
 
 volatile int8_t g_readyHalf_idx = -1;  // -1 = chua co, 0 = fisrt half, 1 = second half
 volatile uint16_t g_dmaOverrun_cnt = 0U;
+volatile int8_t g_i2s_need_half = -1;  // -1 = chua can nap, 0 = half 0, 1 = half 1
 
 void DMA1_Channel1_IRQHandler(void)
 {
@@ -29,6 +30,21 @@ void DMA1_Channel1_IRQHandler(void)
             g_dmaOverrun_cnt++;
         }
         g_readyHalf_idx = 1;
+    }
+}
+
+void DMA1_Channel3_IRQHandler(void)
+{
+    uint32_t isr = DMA1->ISR;
+
+    if (isr & DMA_FLAG_HTIF_Msk(3U)) {
+        dma_clearFlag(DMA1, 3U, DMA_FLAG_HTIF_Msk(3U));
+        g_i2s_need_half = 0;
+    }
+
+    if (isr & DMA_FLAG_TCIF_Msk(3U)) {
+        dma_clearFlag(DMA1, 3U, DMA_FLAG_TCIF_Msk(3U));
+        g_i2s_need_half = 1;
     }
 }
 
