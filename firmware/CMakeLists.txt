@@ -5,10 +5,25 @@ set(CMAKE_SYSTEM_PROCESSOR arm)
 set(CMAKE_C_COMPILER_WORKS 1)
 set(CMAKE_ASM_COMPILER_WORKS 1)
 
-# CHỈ ĐỊNH COMPILER
-set(CMAKE_C_COMPILER arm-none-eabi-gcc)
-set(CMAKE_ASM_COMPILER arm-none-eabi-gcc)
-set(CMAKE_CXX_COMPILER arm-none-eabi-g++)
+# CHỈ ĐỊNH COMPILER (ưu tiên PATH, fallback đường dẫn cài đặt mặc định trên Windows)
+file(GLOB _ARM_GCC_HINTS
+        "C:/Program Files (x86)/Arm GNU Toolchain arm-none-eabi/*/bin"
+        "C:/Program Files/Arm GNU Toolchain arm-none-eabi/*/bin"
+)
+find_program(ARM_GCC_C arm-none-eabi-gcc HINTS ${_ARM_GCC_HINTS})
+find_program(ARM_GCC_CXX arm-none-eabi-g++ HINTS ${_ARM_GCC_HINTS})
+if(ARM_GCC_C)
+    set(CMAKE_C_COMPILER "${ARM_GCC_C}")
+    set(CMAKE_ASM_COMPILER "${ARM_GCC_C}")
+else()
+    set(CMAKE_C_COMPILER arm-none-eabi-gcc)
+    set(CMAKE_ASM_COMPILER arm-none-eabi-gcc)
+endif()
+if(ARM_GCC_CXX)
+    set(CMAKE_CXX_COMPILER "${ARM_GCC_CXX}")
+else()
+    set(CMAKE_CXX_COMPILER arm-none-eabi-g++)
+endif()
 
 # LỆNH PROJECT KHỞI TẠO
 project(stm32_baremetal C ASM)
