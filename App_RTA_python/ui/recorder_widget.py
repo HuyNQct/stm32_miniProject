@@ -186,6 +186,24 @@ class RecorderTabWidget(QWidget):
         self.btn_scan_mic.clicked.connect(self.refresh_microphones)
         mic_row.addWidget(self.btn_scan_mic)
         mic_col.addLayout(mic_row)
+
+        in_gain_top = QHBoxLayout()
+        in_gain_top.addWidget(QLabel("Khuếch đại Micro (Input Gain)", objectName="SectionTitle"))
+        in_gain_top.addStretch()
+        self.lbl_in_gain = QLabel("100%")
+        self.lbl_in_gain.setStyleSheet(
+            f"font-family: {FONT_MONO}; font-size: 12px; font-weight: 600; color: {PALETTE['ink']};"
+        )
+        in_gain_top.addWidget(self.lbl_in_gain)
+        mic_col.addLayout(in_gain_top)
+
+        self.sld_in_gain = QSlider(Qt.Orientation.Horizontal)
+        self.sld_in_gain.setRange(50, 1200)
+        self.sld_in_gain.setSingleStep(25)
+        self.sld_in_gain.setValue(100)
+        self.sld_in_gain.valueChanged.connect(self._on_in_gain_changed)
+        mic_col.addWidget(self.sld_in_gain)
+
         lay.addLayout(mic_col)
 
         # Khung sóng âm bản thu + thanh VU trực tiếp
@@ -243,7 +261,7 @@ class RecorderTabWidget(QWidget):
         vol_blk.addLayout(vol_top)
 
         self.sld_gain = QSlider(Qt.Orientation.Horizontal)
-        self.sld_gain.setRange(10, 150)
+        self.sld_gain.setRange(10, 400)
         self.sld_gain.setValue(100)
         self.sld_gain.valueChanged.connect(lambda v: self.lbl_gain.setText(f"{v}%"))
         vol_blk.addWidget(self.sld_gain)
@@ -283,6 +301,10 @@ class RecorderTabWidget(QWidget):
             f"border-radius: 4px; padding: 2px 6px;"
         )
 
+    def _on_in_gain_changed(self, value: int) -> None:
+        self.lbl_in_gain.setText(f"{value}%")
+        self.engine.set_input_gain(value / 100.0)
+
     def _select_mic_source(self, kind: str) -> None:
         if self.engine.is_recording() or self._stm32_playing:
             return
@@ -290,6 +312,10 @@ class RecorderTabWidget(QWidget):
             data = self.cb_mic.itemData(idx)
             if isinstance(data, tuple) and data[0] == kind:
                 self.cb_mic.setCurrentIndex(idx)
+                if kind == "pc" and self.sld_in_gain.value() < 300:
+                    self.sld_in_gain.setValue(400)
+                elif kind == "stm32" and self.sld_in_gain.value() > 150:
+                    self.sld_in_gain.setValue(100)
                 return
         if kind == "pc":
             self.status_msg.emit("Không tìm thấy Micro PC — hãy bấm Quét hoặc kiểm tra quyền Micro.")

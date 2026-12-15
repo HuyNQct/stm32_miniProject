@@ -72,6 +72,7 @@ class AudioRecorderEngine(QObject):
         self._rec_fmt = QAudioFormat()
         self._is_recording = False
         self._rec_source = "pc"
+        self._input_gain = 1.0
         self._resamp_pos = 0.0
         self._resamp_prev = 0.0
         self._resamp_has_prev = False
@@ -107,6 +108,9 @@ class AudioRecorderEngine(QObject):
     def duration_sec(self) -> float:
         return float(len(self._pcm)) / I2S_SAMPLE_RATE
 
+    def set_input_gain(self, gain: float) -> None:
+        self._input_gain = max(0.25, min(20.0, float(gain)))
+
     def start_stm32_recording(self) -> bool:
         if self._is_recording:
             return False
@@ -139,27 +143,26 @@ class AudioRecorderEngine(QObject):
         idx = device_index if 0 <= device_index < len(devices) else 0
         dev = devices[idx]
 
-        fmt = QAudioFormat()
-        fmt.setSampleRate(int(round(I2S_SAMPLE_RATE)))
-        fmt.setChannelCount(1)
-        fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
+        pref = dev.preferredFormat()
+        fmt = QAudioFormat(pref)
+        if fmt.sampleRate() <= 0:
+            fmt.setSampleRate(48000)
+        if fmt.channelCount() < 1:
+            fmt.setChannelCount(1)
+        if fmt.sampleFormat() == QAudioFormat.SampleFormat.Unknown:
+            fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
 
-        if not dev.isFormatSupported(fmt):
-            pref = dev.preferredFormat()
-            fmt = QAudioFormat(pref)
-            if fmt.channelCount() < 1:
-                fmt.setChannelCount(1)
-            if fmt.sampleFormat() == QAudioFormat.SampleFormat.Unknown:
-                fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
-
-        self._rec_fmt = fmt
         self._rec_source = "pc"
         self._rec_samples = 0
         self._reset_resampler()
         self._pcm = np.zeros(0, dtype=np.int16)
 
         self._audio_source = QAudioSource(dev, fmt, self)
-        self._audio_source.setBufferSize(8192)
+        actual_fmt = self._audio_source.format()
+        if actual_fmt.isValid() and actual_fmt.sampleRate() > 0:
+            fmt = actual_fmt
+        self._rec_fmt = fmt
+        self._audio_source.setBufferSize(16384)
         self._source_io = self._audio_source.start()
         if self._source_io is None or self._audio_source.error() != QAudio.Error.NoError:
             self.status_msg.emit(f"Không thể mở Micro ({dev.description()}).")
@@ -262,6 +265,9 @@ class AudioRecorderEngine(QObject):
             samples_f = self._resample_stream_chunk(samples_f, src_rate)
             if len(samples_f) == 0:
                 return
+
+        if abs(self._input_gain - 1.0) >= 1e-3:
+            samples_f = np.clip(samples_f * self._input_gain, -1.0, 1.0)
 
         rms = float(np.sqrt(np.mean(samples_f ** 2)))
         peak = float(np.max(np.abs(samples_f)))

@@ -34,6 +34,7 @@ class SerialWorker(QThread):
         self._tx_stop_event = threading.Event()
         self._tx_playing = False
         self._tx_progress = 0.0
+        self._need_rx_resync = False
 
         self._stm32_rec_active = False
         self._stm32_rec_chunks: list[tuple[np.ndarray, int]] = []
@@ -251,6 +252,8 @@ class SerialWorker(QThread):
             with self._lock:
                 self._tx_playing = False
                 self._tx_progress = 0.0
+                self._last_seq = None
+                self._need_rx_resync = True
             self.playback_progress.emit(0.0)
             self.playback_state_changed.emit(False)
 
@@ -291,10 +294,15 @@ class SerialWorker(QThread):
                 bytesize=serial.EIGHTBITS,
                 parity=serial.PARITY_EVEN,
                 stopbits=serial.STOPBITS_ONE,
-                timeout=0.01,
+                timeout=0.004,
                 write_timeout=1.0,
             )
             self._ser_data.baudrate = 921600
+            if hasattr(self._ser_data, "set_buffer_size"):
+                try:
+                    self._ser_data.set_buffer_size(rx_size=65536, tx_size=16384)
+                except Exception:
+                    pass
             self._ser_data.reset_input_buffer()
         except Exception as e:
             self.status_msg.emit(f"Lỗi mở USART1 ({self._data_port_name}): {e}")
@@ -310,8 +318,18 @@ class SerialWorker(QThread):
 
         try:
             while self._running:
+                if self._need_rx_resync:
+                    with self._lock:
+                        self._need_rx_resync = False
+                        self._last_seq = None
+                    buf.clear()
+                    try:
+                        self._ser_data.reset_input_buffer()
+                    except Exception:
+                        pass
+
                 waiting = self._ser_data.in_waiting
-                read_sz = min(max(waiting, FRAME_SIZE), 16384)
+                read_sz = min(waiting, 32768) if waiting > 0 else 1
                 chunk = self._ser_data.read(read_sz)
                 if chunk:
                     buf.extend(chunk)
@@ -359,6 +377,13 @@ class SerialWorker(QThread):
                             self.uptime_ms = int(uptime_ms)
                         frames_in_sec += 1
                         del buf[:FRAME_SIZE]
+                        # Rút ngay buffer OS nếu đang tích tụ khi xử lý nhiều khung liên tiếp
+                        more = self._ser_data.in_waiting
+                        if more >= 512:
+                            extra = self._ser_data.read(min(more, 32768))
+                            if extra:
+                                buf.extend(extra)
+                                bytes_in_sec += len(extra)
                     else:
                         with self._lock:
                             self.crc_err_frames += 1
