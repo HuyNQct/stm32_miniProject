@@ -98,7 +98,7 @@ static void i2s_hardware_start(void)
     tim_configExtClock(TIM1, &tim1_ext_clk);
 
     tim_generateUpdate(TIM1);
-    tim_setCounter(TIM1, 1U);
+    tim_setCounter(TIM1, 0U);
     tim_setMainOutput(TIM1, 1U);
     tim_enable(TIM1);
 
