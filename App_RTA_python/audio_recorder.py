@@ -72,6 +72,9 @@ class AudioRecorderEngine(QObject):
         self._rec_fmt = QAudioFormat()
         self._is_recording = False
         self._rec_source = "pc"
+        self._resamp_pos = 0.0
+        self._resamp_prev = 0.0
+        self._resamp_has_prev = False
 
         self._audio_sink: QAudioSink | None = None
         self._preview_buf: QBuffer | None = None
@@ -110,6 +113,7 @@ class AudioRecorderEngine(QObject):
         self.stop_pc_preview()
         self._rec_source = "stm32"
         self._rec_samples = 0
+        self._reset_resampler()
         self._pcm = np.zeros(0, dtype=np.int16)
         self._is_recording = True
         self.recording_changed.emit(True)
@@ -151,6 +155,7 @@ class AudioRecorderEngine(QObject):
         self._rec_fmt = fmt
         self._rec_source = "pc"
         self._rec_samples = 0
+        self._reset_resampler()
         self._pcm = np.zeros(0, dtype=np.int16)
 
         self._audio_source = QAudioSource(dev, fmt, self)
@@ -205,9 +210,58 @@ class AudioRecorderEngine(QObject):
             self._audio_source.deleteLater()
             self._audio_source = None
 
+    def _reset_resampler(self) -> None:
+        self._resamp_pos = 0.0
+        self._resamp_prev = 0.0
+        self._resamp_has_prev = False
+
+    def _resample_stream_chunk(self, samples_f: np.ndarray, src_rate: float) -> np.ndarray:
+        """Resample liên tục giữ nguyên pha giữa các gói nhỏ (tránh tiếng tách/rè ở biên gói)."""
+        n = len(samples_f)
+        if n == 0:
+            return np.zeros(0, dtype=np.float32)
+        if abs(src_rate - I2S_SAMPLE_RATE) < 2.0:
+            self._resamp_prev = float(samples_f[-1])
+            self._resamp_has_prev = True
+            self._resamp_pos = 0.0
+            return samples_f
+
+        step = float(src_rate) / I2S_SAMPLE_RATE
+        if self._resamp_has_prev:
+            ext = np.empty(n + 1, dtype=np.float32)
+            ext[0] = self._resamp_prev
+            ext[1:] = samples_f
+            pos = self._resamp_pos + 1.0
+            limit = float(n)
+        else:
+            ext = samples_f
+            pos = self._resamp_pos
+            limit = float(n - 1)
+
+        if pos > limit:
+            self._resamp_pos -= float(n)
+            self._resamp_prev = float(samples_f[-1])
+            self._resamp_has_prev = True
+            return np.zeros(0, dtype=np.float32)
+
+        count = int(np.floor((limit - pos) / step)) + 1
+        idx = pos + np.arange(count, dtype=np.float64) * step
+        i0 = np.floor(idx).astype(np.int64)
+        frac = (idx - i0).astype(np.float32)
+        i1 = np.minimum(i0 + 1, len(ext) - 1)
+        out = ext[i0] + frac * (ext[i1] - ext[i0])
+
+        next_pos = pos + count * step
+        self._resamp_pos = (next_pos - 1.0 - float(n)) if self._resamp_has_prev else (next_pos - float(n))
+        self._resamp_prev = float(samples_f[-1])
+        self._resamp_has_prev = True
+        return out
+
     def _ingest_float_samples(self, samples_f: np.ndarray, src_rate: float) -> None:
         if abs(src_rate - I2S_SAMPLE_RATE) >= 2.0:
-            samples_f = _resample_to_i2s(samples_f, src_rate)
+            samples_f = self._resample_stream_chunk(samples_f, src_rate)
+            if len(samples_f) == 0:
+                return
 
         rms = float(np.sqrt(np.mean(samples_f ** 2)))
         peak = float(np.max(np.abs(samples_f)))

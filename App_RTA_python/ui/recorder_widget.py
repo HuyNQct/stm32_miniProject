@@ -164,8 +164,19 @@ class RecorderTabWidget(QWidget):
 
         # Chọn nguồn micro (Module STM32 ADC PA0 hoặc Micro PC)
         mic_col = QVBoxLayout()
-        mic_col.setSpacing(4)
+        mic_col.setSpacing(6)
         mic_col.addWidget(QLabel("Nguồn thu âm (Micro)", objectName="SectionTitle"))
+
+        src_row = QHBoxLayout()
+        src_row.setSpacing(6)
+        self.btn_src_stm32 = LiquidGlassButton("Micro STM32 (PA0)", variant="compact")
+        self.btn_src_pc = LiquidGlassButton("Micro PC", variant="compact")
+        self.btn_src_stm32.clicked.connect(lambda: self._select_mic_source("stm32"))
+        self.btn_src_pc.clicked.connect(lambda: self._select_mic_source("pc"))
+        src_row.addWidget(self.btn_src_stm32, stretch=1)
+        src_row.addWidget(self.btn_src_pc, stretch=1)
+        mic_col.addLayout(src_row)
+
         mic_row = QHBoxLayout()
         mic_row.setSpacing(6)
         self.cb_mic = QComboBox()
@@ -272,6 +283,17 @@ class RecorderTabWidget(QWidget):
             f"border-radius: 4px; padding: 2px 6px;"
         )
 
+    def _select_mic_source(self, kind: str) -> None:
+        if self.engine.is_recording() or self._stm32_playing:
+            return
+        for idx in range(self.cb_mic.count()):
+            data = self.cb_mic.itemData(idx)
+            if isinstance(data, tuple) and data[0] == kind:
+                self.cb_mic.setCurrentIndex(idx)
+                return
+        if kind == "pc":
+            self.status_msg.emit("Không tìm thấy Micro PC — hãy bấm Quét hoặc kiểm tra quyền Micro.")
+
     def refresh_microphones(self) -> None:
         prev = self.cb_mic.currentText()
         self.cb_mic.blockSignals(True)
@@ -333,8 +355,16 @@ class RecorderTabWidget(QWidget):
 
         can_record = (not stm_play) and (self.cb_mic.count() > 0)
         self.btn_record.setEnabled(can_record)
-        self.cb_mic.setEnabled(not rec and not stm_play)
-        self.btn_scan_mic.setEnabled(not rec and not stm_play)
+        src_enabled = not rec and not stm_play
+        self.cb_mic.setEnabled(src_enabled)
+        self.btn_scan_mic.setEnabled(src_enabled)
+        self.btn_src_stm32.setEnabled(src_enabled)
+        self.btn_src_pc.setEnabled(src_enabled)
+
+        cur_data = self.cb_mic.currentData()
+        is_stm32_src = isinstance(cur_data, tuple) and cur_data[0] == "stm32"
+        self.btn_src_stm32.set_active(is_stm32_src, animate=True)
+        self.btn_src_pc.set_active(not is_stm32_src, animate=True)
 
         self.btn_load_wav.setEnabled(not rec and not stm_play and not prev)
         self.btn_save_wav.setEnabled(has_clip and not rec and not stm_play)
