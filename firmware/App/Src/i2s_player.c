@@ -72,6 +72,34 @@ static void i2s_hardware_start(void)
     }
     g_i2s_need_half = -1;
 
+    SPI_Config spi1_cfg = {
+        .role      = SPI_ROLE_MASTER,
+        .mode      = SPI_MODE_0,
+        .baud_div  = SPI_BR_DIV64,
+        .data_size = SPI_DATASIZE_16BIT,
+        .bit_order = SPI_BITORDER_MSB_FIRST,
+        .direction = SPI_DIR_1LINE_TX,
+        .nss       = SPI_NSS_SOFT
+    };
+    spi_init(SPI1, &spi1_cfg);
+
+    DMA_Config spi_dma = {
+        .periph_addr = (uint32_t)&SPI1->DR,
+        .mem_addr    = (uint32_t)s_i2s_buf,
+        .count       = I2S_FULL_FRAMES,
+        .dir         = DMA_DIR_MEM_TO_PERIPH,
+        .psize       = DMA_WIDTH_16BIT,
+        .msize       = DMA_WIDTH_16BIT,
+        .priority    = DMA_PRIO_HIGH,
+        .pinc        = 0U,
+        .minc        = 1U,
+        .circular    = 1U,
+        .tc_irq      = 1U,
+        .ht_irq      = 1U
+    };
+    dma_configChannel(DMA1_Channel(3), &spi_dma);
+    dma_start(DMA1_Channel(3));
+
     TIM_BaseConfig tim1_base = {
         .psc  = 0U,
         .arr  = 31U,
@@ -98,41 +126,11 @@ static void i2s_hardware_start(void)
     tim_configExtClock(TIM1, &tim1_ext_clk);
 
     tim_generateUpdate(TIM1);
-    tim_setCounter(TIM1, 31U);
+    tim_setCounter(TIM1, 0U);
     tim_setMainOutput(TIM1, 1U);
     tim_enable(TIM1);
 
-    SPI_Config spi1_cfg = {
-        .role      = SPI_ROLE_MASTER,
-        .mode      = SPI_MODE_0,
-        .baud_div  = SPI_BR_DIV64,
-        .data_size = SPI_DATASIZE_16BIT,
-        .bit_order = SPI_BITORDER_MSB_FIRST,
-        .direction = SPI_DIR_1LINE_TX,
-        .nss       = SPI_NSS_SOFT
-    };
-    spi_init(SPI1, &spi1_cfg);
-    spi_disable(SPI1);
-
-    DMA_Config spi_dma = {
-        .periph_addr = (uint32_t)&SPI1->DR,
-        .mem_addr    = (uint32_t)s_i2s_buf,
-        .count       = I2S_FULL_FRAMES,
-        .dir         = DMA_DIR_MEM_TO_PERIPH,
-        .psize       = DMA_WIDTH_16BIT,
-        .msize       = DMA_WIDTH_16BIT,
-        .priority    = DMA_PRIO_HIGH,
-        .pinc        = 0U,
-        .minc        = 1U,
-        .circular    = 1U,
-        .tc_irq      = 1U,
-        .ht_irq      = 1U
-    };
-    dma_configChannel(DMA1_Channel(3), &spi_dma);
-    dma_start(DMA1_Channel(3));
-
     spi_enableDMA(SPI1, 1U, 0U);
-    spi_enable(SPI1);
 
     s_is_playing = 1U;
     s_last_rx_ms = systick_getTick();
@@ -142,10 +140,9 @@ static void i2s_hardware_stop(void)
 {
     spi_enableDMA(SPI1, 0U, 0U);
     CLEAR_BIT(DMA1_Channel(3)->CCR, DMA_CCR_EN_Msk);
-    spi_disable(SPI1);
-
     tim_disable(TIM1);
     tim_setMainOutput(TIM1, 0U);
+    spi_disable(SPI1);
 
     s_is_playing = 0U;
     s_magic_state = 0U;
